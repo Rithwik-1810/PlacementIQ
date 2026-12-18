@@ -896,6 +896,7 @@ def _answer_prep_query(
     company_filter: Optional[str],
     role_filter: Optional[str],
 ) -> Optional[tuple[str, List[str], List[Dict[str, str]]]]:
+    q_lower = query.lower()
     if not _is_prep_intent(query) or not matches:
         return None
 
@@ -921,7 +922,22 @@ def _answer_prep_query(
                 seen_lines.add(clean.lower())
                 reported_items.append(clean)
 
-    # Also find related questions across other experiences sharing the same topics
+    # Filter reported items to the requested sub-topic if the user asked about a specific focus (e.g. behavioral/HR, coding, system design)
+    focus_keywords = {
+        "behavioral": ["behavioral", "behavioural", "hr", "bar raiser", "leadership", "star", "relocation", "teamwork", "googleyness"],
+        "hr": ["behavioral", "behavioural", "hr", "relocation", "teamwork", "why ", "strength", "weakness"],
+        "system design": ["system design", "scalability", "caching", "rate limit", "lld", "parking lot", "architecture"],
+        "coding": ["coding", "dsa", "array", "string", "tree", "graph", "dp", "dynamic programming", "stack", "sliding window"],
+        "sql": ["sql", "dbms", "acid", "normalization", "join", "index"],
+    }
+    matched_focus_kws: List[str] = []
+    for fk, kws in focus_keywords.items():
+        if fk in q_lower:
+            matched_focus_kws.extend(kws)
+    if matched_focus_kws:
+        focused = [it for it in reported_items if any(kw in it.lower() for kw in matched_focus_kws)]
+        if focused:
+            reported_items = focused
     related_query = ChatQuery(query=" ".join(all_tags[:5]) or query, company_filter=None, role_filter=None)
     broader = _search_vectors(related_query, limit=12)["results"]
     related_items: List[str] = []
@@ -1133,6 +1149,38 @@ def rag_chat(payload: ChatQuery):
         "which companies", "what companies",
     ])
     detected_company = payload.company_filter or _detect_company_from_query(payload.query)
+
+    # If the user asks a general/topic-level prep question without naming a company
+    # right after discussing a specific company, ask for clarification instead of
+    # silently repeating the previous company's full guide.
+    is_generic_topic_q = (
+        not detected_company
+        and not asks_broad
+        and payload.previous_company
+        and _is_prep_intent(payload.query)
+        and any(t in q_low for t in ["behavioral", "behavioural", "hr", "coding", "system design", "technical round", "interview round"])
+    )
+    if is_generic_topic_q:
+        prev = payload.previous_company
+        clarification = (
+            f"## Quick Clarification\n"
+            f"Would you like this specifically for **{prev}** (from your previous question), or across **all companies**?\n\n"
+            f"• Type **\"{prev} behavioral\"** (or **\"for {prev}\"**) for {prev}-specific insights\n"
+            f"• Or type **\"for all companies\"** / another company name (e.g., **Amazon**, **Cognizant**) for a precise answer."
+        )
+        return {
+            "query": payload.query,
+            "response": clarification,
+            "llm_provider": "clarification",
+            "vector_backend": "pgvector" if PGVECTOR_ENABLED else "in-memory",
+            "active_company": prev,
+            "sources_analyzed": 0,
+            "themes": [],
+            "retrieved_sources": [],
+            "references": [],
+            "study_resources": [],
+        }
+
     if not detected_company and not asks_broad and payload.previous_company:
         detected_company = payload.previous_company
     detected_role = payload.role_filter or _detect_role_from_query(payload.query, detected_company)
