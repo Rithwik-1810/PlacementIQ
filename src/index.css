@@ -1,0 +1,263 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'kern' 1, 'liga' 1, 'cv01' 1;
+  }
+
+  body {
+    @apply antialiased text-base-content bg-base-100;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  /* Headings default to Outfit: sharp, architectural, modern */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { @apply bg-transparent; }
+  ::-webkit-scrollbar-thumb { @apply bg-primary/25 rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-primary/50; }
+}
+
+@layer utilities {
+  /* ─── Display — Outfit: geometric, architectural, high-end tech ─── */
+  .font-display {
+    font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-feature-settings: 'kern' 1;
+    letter-spacing: -0.035em;
+  }
+
+  /* ─── Headings — Plus Jakarta Sans: authoritative, crisp executive craft ─── */
+  .font-heading {
+    font-family: 'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif;
+    font-feature-settings: 'kern' 1, 'cv01' 1;
+    letter-spacing: -0.02em;
+  }
+
+  /* ─── Body — Plus Jakarta Sans: exceptionally readable, modern tech baseline ─── */
+  .font-body {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-feature-settings: 'kern' 1, 'liga' 1;
+    letter-spacing: -0.01em;
+  }
+
+  /* ─── Mono — JetBrains Mono: tabular, precise, trustworthy ─── */
+  .font-mono-piq {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-feature-settings: 'tnum', 'ss01';
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ─── Text gradient ─── */
+  .text-gradient {
+    background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* ─── Shadow scale ─── */
+  .shadow-glow {
+    box-shadow: 0 0 24px rgba(37, 99, 235, 0.18), 0 4px 16px rgba(37,99,235,0.10);
+  }
+  .shadow-card {
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .shadow-lift {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.07), 0 1px 4px rgba(0,0,0,0.05);
+  }
+  .shadow-focus {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+
+  /* ─── Tracking utilities ─── */
+  .tracking-tightest { letter-spacing: -0.04em; }
+  .tracking-display  { letter-spacing: -0.03em; }
+
+  /* ─── Marquee ─── */
+  .marquee-track {
+    animation: marquee-scroll 55s linear infinite;
+    will-change: transform;
+  }
+
+  @keyframes marquee-scroll {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+  }
+
+  @keyframes blob-drift {
+    from { transform: translate(0, 0) scale(1); }
+    to   { transform: translate(40px, 30px) scale(1.1); }
+  }
+
+  @keyframes float-gentle {
+    0%, 100% { transform: translateY(0px) rotate(0deg); }
+    50% { transform: translateY(-8px) rotate(0.5deg); }
+  }
+
+  @keyframes float-gentle-delayed {
+    0%, 100% { transform: translateY(0px) rotate(0deg); }
+    50% { transform: translateY(-10px) rotate(-0.5deg); }
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 0.4; transform: scale(1); }
+    50% { opacity: 0.8; transform: scale(1.05); }
+  }
+
+  .animate-blob          { animation: blob-drift 12s ease-in-out infinite alternate; }
+  .animate-blob-slow     { animation: blob-drift 18s ease-in-out infinite alternate-reverse; }
+  .animate-float         { animation: float-gentle 6s ease-in-out infinite; }
+  .animate-float-delayed { animation: float-gentle-delayed 7s ease-in-out 1.5s infinite; }
+  .animate-pulse-glow    { animation: pulse-glow 4s ease-in-out infinite; }
+
+  /* ─── Authenticated Workspace Animations ─── */
+  @keyframes radar-sweep {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  @keyframes telemetry-pulse {
+    0%, 100% { opacity: 0.6; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.15); }
+  }
+
+  @keyframes scanline {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(1000%); }
+  }
+
+  @keyframes border-glow-flow {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  /* ─── Aurora Ambient Glow & Bento Grid System ─── */
+  @keyframes aurora-flow {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  .animate-aurora {
+    background-size: 250% 250%;
+    animation: aurora-flow 15s ease infinite;
+  }
+
+  /* ─── Modern Bento Cards (Light & Dark Mode) ─── */
+  .bento-card {
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03), 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .bento-card:hover {
+    border-color: rgba(37, 99, 235, 0.3);
+    box-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.08), 0 4px 10px -2px rgba(0, 0, 0, 0.03);
+    transform: translateY(-2px);
+  }
+
+  [data-theme="placementiq_dark"] .bento-card {
+    background: #111827;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
+  }
+
+  [data-theme="placementiq_dark"] .bento-card:hover {
+    border-color: rgba(99, 102, 241, 0.35);
+    box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.6), 0 0 20px -5px rgba(99, 102, 241, 0.15);
+  }
+
+  /* ─── Premium Vercel / Linear / Apple Design System Tokens ─── */
+  .clean-card {
+    background: hsl(var(--b1));
+    border: 1px solid hsl(var(--bc) / 0.08);
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .clean-card:hover {
+    border-color: rgba(37, 99, 235, 0.3);
+    box-shadow: 0 12px 30px -8px rgba(37, 99, 235, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.03);
+    transform: translateY(-2px);
+  }
+
+  [data-theme="placementiq_dark"] .clean-card {
+    background: #111827;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.3);
+  }
+
+  [data-theme="placementiq_dark"] .clean-card:hover {
+    border-color: rgba(99, 102, 241, 0.35);
+    box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.6), 0 0 20px -5px rgba(99, 102, 241, 0.15);
+  }
+
+  .brand-gradient {
+    background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+  }
+
+  .brand-gradient-text {
+    background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 45%, #7c3aed 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  [data-theme="placementiq_dark"] .brand-gradient-text {
+    background: linear-gradient(135deg, #60a5fa 0%, #93c5fd 40%, #c084fc 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .specular-border {
+    position: relative;
+  }
+
+  .specular-border::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.25) 0%, transparent 60%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* ─── Tech Grid Pattern ─── */
+  .bg-grid-tech {
+    background-size: 32px 32px;
+    background-image: 
+      linear-gradient(to right, rgba(120, 119, 198, 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(120, 119, 198, 0.07) 1px, transparent 1px);
+  }
+
+  /* ─── Glass card styling ─── */
+  .glass-card-elevated {
+    background: rgba(var(--b1) / 0.75);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+}
+
+
+
