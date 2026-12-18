@@ -628,6 +628,8 @@ def _answer_package_query(query: str, company_filter: Optional[str]) -> Optional
 
 def _answer_company_list_query(query: str) -> Optional[tuple[str, List[str], List[Dict[str, Any]]]]:
     q_lower = query.lower()
+    if "(across " in q_lower:
+        return None
     is_list_q = (
         any(p in q_lower for p in [
             "which companies", "what companies", "list companies", "list of companies",
@@ -907,7 +909,7 @@ def _answer_prep_query(
         else:
             target_name = f"{company_filter} — {role_filter}"
     else:
-        target_name = company_filter or role_filter or "Your Target Role"
+        target_name = company_filter or role_filter or ("All Companies" if "(across " in q_lower or "all companies" in q_lower else "All Recorded Experiences")
     # Collect all unique questions & summary points from the matched experiences
     reported_items: List[str] = []
     seen_lines = set()
@@ -1135,6 +1137,29 @@ def _detect_company_from_query(query: str) -> Optional[str]:
     return None
 
 
+def _extract_unlisted_company(query: str) -> Optional[str]:
+    """
+    If the user explicitly asks about a company (e.g. 'prepare me for SpaceX' or
+    'what does Netflix ask?'), extract the company token if it's not a generic topic word.
+    """
+    m = re.search(
+        r"\b(?:prepare(?:\s+me)?\s+for|prep\s+for|interview(?:s)?\s+(?:at|in|for)|questions\s+(?:at|in|for)|does)\s+([A-Z][A-Za-z0-9.&-]{1,25}|[a-z][a-z0-9.&-]{2,25})\b",
+        query.strip(),
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        return None
+    candidate = m.group(1).strip()
+    non_company_words = STOPWORDS | GENERIC_NOISE_WORDS | {
+        "coding", "behavioral", "behavioural", "system", "technical", "hr", "dsa",
+        "sql", "dbms", "java", "react", "all", "any", "role", "roles", "sde", "swe",
+        "analyst", "intern", "interview", "interviews", "round", "rounds", "me", "my",
+    }
+    if candidate.lower() in non_company_words:
+        return None
+    return candidate
+
+
 @app.post("/chat")
 def rag_chat(payload: ChatQuery):
     """
@@ -1193,13 +1218,40 @@ def rag_chat(payload: ChatQuery):
 
     # 2) General topic/round question without specifying a company (when multiple companies exist)
     distinct_companies = [c for c, _ in Counter((e.get("company") or "") for e in EXPERIENCE_CACHE if e.get("company")).most_common()]
+    unlisted_company = None
+    if not detected_company and not asks_broad:
+        unlisted_company = _extract_unlisted_company(effective_text)
+
+    if unlisted_company and not payload.pending_query:
+        avail_opts = distinct_companies[:4] + ["All Companies"]
+        return {
+            "query": raw_query,
+            "response": (
+                f"## No Recorded Experiences for {unlisted_company} Yet\n"
+                f"I don't have any candidate interview experiences recorded for **{unlisted_company}** in the database yet.\n\n"
+                f"You can pick one of the available companies below, explore **All Companies**, or submit a **{unlisted_company}** experience on the Share page!"
+            ),
+            "llm_provider": "no-data",
+            "vector_backend": "pgvector" if PGVECTOR_ENABLED else "in-memory",
+            "active_company": None,
+            "sources_analyzed": 0,
+            "themes": [],
+            "retrieved_sources": [],
+            "references": [],
+            "study_resources": [],
+            "clarification_options": avail_opts,
+            "needs_clarification": False,
+        }
+
     is_generic_topic_q = (
         not payload.pending_query
         and not detected_company
         and not asks_broad
         and len(distinct_companies) > 1
-        and _is_prep_intent(effective_text)
-        and any(t in q_low for t in ["behavioral", "behavioural", "hr", "coding", "system design", "technical round", "interview round"])
+        and any(t in q_low for t in [
+            "behavioral", "behavioural", "hr ", "hr?", "coding question", "coding round",
+            "system design", "technical round", "interview round", "top coding",
+        ])
     )
     if is_generic_topic_q:
         prev = payload.previous_company
