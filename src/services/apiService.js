@@ -204,7 +204,13 @@ export const searchSemanticAI = async (query, filters = {}) => {
   return { results: filtered.length > 0 ? filtered : mockBase };
 };
 
-export const askRAGChat = async (query, company = null, role = null, previousCompany = null) => {
+export const askRAGChat = async (
+  query,
+  company = null,
+  role = null,
+  previousCompany = null,
+  pendingQuery = null
+) => {
   try {
     const res = await fetch(`${AI_API_URL}/chat`, {
       method: 'POST',
@@ -214,6 +220,7 @@ export const askRAGChat = async (query, company = null, role = null, previousCom
         company_filter: company,
         role_filter: role,
         previous_company: previousCompany,
+        pending_query: pendingQuery,
       }),
       signal: AbortSignal.timeout(10000)
     });

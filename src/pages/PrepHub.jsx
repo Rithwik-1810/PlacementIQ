@@ -82,6 +82,7 @@ const PrepHub = () => {
   const navigate = useNavigate();
   const initialCompany = location.state?.company || null;
   const [activeCompany, setActiveCompany] = useState(initialCompany);
+  const [pendingQuery, setPendingQuery] = useState(null);
   const [selectedExp, setSelectedExp] = useState(null);
   const [messages, setMessages] = useState([{
     role: 'assistant',
@@ -98,6 +99,7 @@ const PrepHub = () => {
 
   const resetSession = () => {
     setActiveCompany(null);
+    setPendingQuery(null);
     setMessages([{
       role: 'assistant',
       content: 'Fresh session started! Ask me about any company, role, or interview topic you want to practice.',
@@ -113,10 +115,11 @@ const PrepHub = () => {
     if (!text) setInput('');
     setTyping(true);
     try {
-      const res = await askRAGChat(msg, null, null, activeCompany);
-      if (res.active_company) {
+      const res = await askRAGChat(msg, null, null, activeCompany, pendingQuery);
+      if (res.active_company !== undefined) {
         setActiveCompany(res.active_company);
       }
+      setPendingQuery(res.needs_clarification ? msg : null);
       const sourceSummary = res.retrieved_sources?.length
         ? `Based on ${res.sources_analyzed || res.retrieved_sources.length} candidate experiences · ${res.retrieved_sources.slice(0, 4).join(' · ')}`
         : undefined;
@@ -126,6 +129,7 @@ const PrepHub = () => {
         source: sourceSummary,
         references: res.references || [],
         studyResources: res.study_resources || [],
+        clarificationOptions: res.clarification_options || [],
       }]);
     } catch { /* handled */ }
     finally { setTyping(false); }
@@ -174,6 +178,20 @@ const PrepHub = () => {
               }`}>
                 <FormattedMessage content={m.content} isUser={m.role === 'user'} />
               </div>
+              {m.clarificationOptions?.length > 0 && m.role === 'assistant' && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {m.clarificationOptions.map((opt, oIdx) => (
+                    <button
+                      key={oIdx}
+                      type="button"
+                      onClick={() => send(opt)}
+                      className="btn btn-xs rounded-full btn-primary btn-outline font-heading"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
               {m.studyResources?.length > 0 && m.role === 'assistant' && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {m.studyResources.map((sr, sIdx) => (

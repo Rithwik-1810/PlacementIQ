@@ -53,6 +53,7 @@ class ChatQuery(BaseModel):
     role_filter: Optional[str] = None
     category_filter: Optional[str] = None
     previous_company: Optional[str] = None
+    pending_query: Optional[str] = None
 
 
 CSV_DATASET_PATH = os.path.abspath(
@@ -1142,35 +1143,81 @@ def rag_chat(payload: ChatQuery):
     from the user's input when company_filter is omitted).
     """
     sync_from_core_service()
-    q_low = payload.query.lower()
+    raw_query = payload.query.strip()
+    q_low = raw_query.lower()
+
+    # If the user is replying to an earlier clarification prompt, combine the
+    # original question with their clarification choice so they get the exact answer.
+    effective_text = raw_query
+    if payload.pending_query and len(raw_query.split()) <= 6:
+        if any(p in q_low for p in ["all companies", "all roles", "both", "everything"]):
+            effective_text = f"{payload.pending_query} (across {raw_query})"
+        else:
+            effective_text = f"{payload.pending_query} for {raw_query}"
+        q_low = effective_text.lower()
+
     asks_broad = any(p in q_low for p in [
         "all companies", "every company", "compare companies", "other companies",
         "all experiences", "list of companies", "companies available", "available companies",
-        "which companies", "what companies",
+        "which companies", "what companies", "all roles", "both",
     ])
-    detected_company = payload.company_filter or _detect_company_from_query(payload.query)
+    detected_company = payload.company_filter or _detect_company_from_query(effective_text)
+    detected_role = payload.role_filter or _detect_role_from_query(effective_text, detected_company)
 
-    # If the user asks a general/topic-level prep question without naming a company
-    # right after discussing a specific company, ask for clarification instead of
-    # silently repeating the previous company's full guide.
+    # 1) Very vague/short greeting or open-ended prompt -> ask what they want to explore
+    if not payload.pending_query and q_low in {"hi", "hello", "hey", "help", "tips", "interview", "start", "guide"}:
+        top_cos = [c for c, _ in Counter((e.get("company") or "") for e in EXPERIENCE_CACHE if e.get("company")).most_common(3)]
+        options = ["List available companies", "Top coding questions", "Behavioral & HR tips"]
+        if top_cos:
+            options.append(f"Prepare me for {top_cos[0]}")
+        return {
+            "query": raw_query,
+            "response": (
+                "## How Can I Help You Prepare?\n"
+                "I can tailor answers from real candidate experiences in the database. What would you like to focus on?\n\n"
+                "• **A specific company or role** (e.g., *\"Prepare me for Amazon SDE 1\"*)\n"
+                "• **A round or topic** (e.g., *\"Behavioral & HR tips\"*, *\"System Design\"*, *\"SQL\"*)\n"
+                "• **Salary / package insights** (e.g., *\"Companies above 8 LPA\"*)"
+            ),
+            "llm_provider": "clarification",
+            "vector_backend": "pgvector" if PGVECTOR_ENABLED else "in-memory",
+            "active_company": None,
+            "sources_analyzed": 0,
+            "themes": [],
+            "retrieved_sources": [],
+            "references": [],
+            "study_resources": [],
+            "clarification_options": options,
+            "needs_clarification": False,
+        }
+
+    # 2) General topic/round question without specifying a company (when multiple companies exist)
+    distinct_companies = [c for c, _ in Counter((e.get("company") or "") for e in EXPERIENCE_CACHE if e.get("company")).most_common()]
     is_generic_topic_q = (
-        not detected_company
+        not payload.pending_query
+        and not detected_company
         and not asks_broad
-        and payload.previous_company
-        and _is_prep_intent(payload.query)
+        and len(distinct_companies) > 1
+        and _is_prep_intent(effective_text)
         and any(t in q_low for t in ["behavioral", "behavioural", "hr", "coding", "system design", "technical round", "interview round"])
     )
     if is_generic_topic_q:
         prev = payload.previous_company
-        clarification = (
-            f"## Quick Clarification\n"
-            f"Would you like this specifically for **{prev}** (from your previous question), or across **all companies**?\n\n"
-            f"• Type **\"{prev} behavioral\"** (or **\"for {prev}\"**) for {prev}-specific insights\n"
-            f"• Or type **\"for all companies\"** / another company name (e.g., **Amazon**, **Cognizant**) for a precise answer."
+        options = []
+        if prev:
+            options.append(prev)
+        options.append("All Companies")
+        for c in distinct_companies:
+            if c not in options and len(options) < 5:
+                options.append(c)
+        lead = (
+            f"Would you like this specifically for **{prev}** (from your previous question), another company, or across **all companies**?"
+            if prev
+            else "Which company would you like me to tailor this for, or should I summarize across **all companies**?"
         )
         return {
-            "query": payload.query,
-            "response": clarification,
+            "query": raw_query,
+            "response": f"## Quick Clarification\n{lead}\n\nPick an option below or type a company name so I can give you the exact answer.",
             "llm_provider": "clarification",
             "vector_backend": "pgvector" if PGVECTOR_ENABLED else "in-memory",
             "active_company": prev,
@@ -1179,13 +1226,46 @@ def rag_chat(payload: ChatQuery):
             "retrieved_sources": [],
             "references": [],
             "study_resources": [],
+            "clarification_options": options,
+            "needs_clarification": True,
         }
+
+    # 3) Company mentioned has multiple distinct roles and user didn't specify which role
+    if not payload.pending_query and detected_company and not detected_role and not asks_broad and _is_prep_intent(effective_text):
+        roles_for_co = list(dict.fromkeys(
+            e.get("role") for e in EXPERIENCE_CACHE
+            if e.get("role") and detected_company.lower() in (e.get("company") or "").lower()
+        ))
+        if len(roles_for_co) > 1:
+            options = [f"{r}" for r in roles_for_co[:4]] + ["All Roles"]
+            role_bullets = "\n".join(f"• **{r}**" for r in roles_for_co[:4])
+            return {
+                "query": raw_query,
+                "response": (
+                    f"## Quick Clarification — {detected_company}\n"
+                    f"We have recorded experiences for multiple roles at **{detected_company}**:\n\n"
+                    f"{role_bullets}\n\n"
+                    f"Which role are you preparing for (or choose **All Roles**)?"
+                ),
+                "llm_provider": "clarification",
+                "vector_backend": "pgvector" if PGVECTOR_ENABLED else "in-memory",
+                "active_company": detected_company,
+                "sources_analyzed": 0,
+                "themes": [],
+                "retrieved_sources": [],
+                "references": [],
+                "study_resources": [],
+                "clarification_options": options,
+                "needs_clarification": True,
+            }
 
     if not detected_company and not asks_broad and payload.previous_company:
         detected_company = payload.previous_company
-    detected_role = payload.role_filter or _detect_role_from_query(payload.query, detected_company)
+        if not detected_role:
+            detected_role = _detect_role_from_query(effective_text, detected_company)
+
     effective_query = ChatQuery(
-        query=payload.query,
+        query=effective_text,
         company_filter=detected_company,
         role_filter=detected_role,
         category_filter=payload.category_filter,
@@ -1194,7 +1274,7 @@ def rag_chat(payload: ChatQuery):
     all_matches = _search_vectors(effective_query, limit=25)["results"]
     if not all_matches and detected_role:
         broadened = ChatQuery(
-            query=payload.query,
+            query=effective_text,
             company_filter=detected_company,
             role_filter=None,
             category_filter=payload.category_filter,
@@ -1202,7 +1282,7 @@ def rag_chat(payload: ChatQuery):
         all_matches = _search_vectors(broadened, limit=25)["results"]
 
     ai_response, llm_provider, themes, study_resources = _generate_rag_answer(
-        payload.query,
+        effective_text,
         all_matches,
         detected_company,
         detected_role,
