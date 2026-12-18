@@ -1080,11 +1080,11 @@ def _generate_rag_answer(
     if structured_pkg is not None:
         return structured_pkg[0], "structured-rag", top_themes, []
 
-    if structured_list is not None:
-        return structured_list[0], "structured-rag", top_themes, []
-
     if structured_prep is not None:
         return structured_prep[0], "prep-coach-rag", top_themes, structured_prep[2]
+
+    if structured_list is not None:
+        return structured_list[0], "structured-rag", top_themes, []
 
     if matches:
         target_label = company_filter if (company_filter and company_filter.lower() != "all") else "Candidate Community"
