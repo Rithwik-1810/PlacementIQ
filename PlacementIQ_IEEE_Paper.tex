@@ -10,14 +10,14 @@
 \usepackage{array}
 \usepackage{hyperref}
 \usepackage{tikz}
-\usetikzlibrary{shapes.geometric, arrows.meta, positioning}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit}
 
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 
 \begin{document}
 
-\title{PlacementIQ: A Crowdsourced, Verification-Gated Retrieval-Augmented Generation Framework for Campus Placement Intelligence}
+\title{PlacementIQ: A Crowdsourced Interview Intelligence Platform Using Semantic Retrieval, Verification-Gated Indexing, and Query-Aware AI Coaching}
 
 \author{
 \IEEEauthorblockN{1\textsuperscript{st} T. Deekshith Reddy}
@@ -43,95 +43,124 @@ rithwikreddy.vancha@gmail.com}
 \maketitle
 
 \begin{abstract}
-Campus placement preparation suffers from fragmented, unverified, and rapidly outdated interview information scattered across informal chat groups, blogs, and generic coding portals. Students preparing for company-specific hiring drives struggle to identify what questions were recently asked on their campus, what compensation tiers companies offer, and which exact study topics are required for a given role. This paper presents \textbf{PlacementIQ}, a full-stack, crowdsourced placement intelligence platform built on a verification-gated Retrieval-Augmented Generation (RAG) architecture designed to preserve institutional hiring knowledge for future generations of students. PlacementIQ combines a React~19 + Vite frontend, a Java Spring Boot core microservice (\texttt{core-service}) for Google OAuth~2.0 authentication and peer-validated experience management, and a Python FastAPI AI microservice (\texttt{ai-service}) backed by PostgreSQL with \texttt{pgvector} (HNSW indexing) and a 384-dimensional hybrid vector-and-structured retrieval engine. New candidate submissions enter as \textit{Under Review} (\texttt{PENDING}) and automatically transition to \textit{Verified} upon reaching a $+5$ net community upvote threshold, triggering asynchronous vector indexing. Furthermore, PlacementIQ introduces a query-aware AI Prep Hub capable of automatic company and role detection, structured compensation (CTC/LPA) filtering, multi-turn clarification for ambiguous queries, dynamic concept extraction for unseen technical topics, and targeted online study resource curation. Grounded in six foundational research domains—community QA verification, dense semantic retrieval, RAG generation, automated evaluation, explainable trust-aware recommendation, and duplicate question detection—PlacementIQ demonstrates 100\% query-path routing accuracy across 13 conversational test scenarios on a 1,770-question computer science corpus and crowdsourced campus logs.
+Students preparing for campus recruitment need more than generic algorithm practice; they need reliable, structured intelligence about company-specific hiring loops, round-by-round questions, compensation bands, and study priorities. In many institutions, such insights are shared informally through personal contacts and messaging groups, resulting in intergenerational knowledge loss when graduating batches leave campus. This paper presents \textbf{PlacementIQ}, a full-stack crowdsourced interview intelligence platform designed to preserve and operationalize campus hiring knowledge for current and future student cohorts. PlacementIQ integrates a React~19 + Vite + Tailwind/DaisyUI frontend, a Java Spring Boot~3.2 core microservice (\texttt{core-service}) for Google OAuth~2.0 token verification and peer-validated experience storage, PostgreSQL with \texttt{pgvector} (384-dimensional HNSW indexing), and a Python FastAPI AI microservice (\texttt{ai-service}). New student submissions enter as \textit{Under Review} (\texttt{PENDING}), receive community upvotes/downvotes, and automatically transition to \textit{Verified} at a $+5$ net upvote threshold, triggering asynchronous vector indexing. Furthermore, \texttt{ai-service} implements a query-aware Retrieval-Augmented Generation (RAG) coach supporting automatic company and role detection, deterministic CTC/LPA filtering, multi-turn clarification prompts, dynamic concept extraction for unseen technical topics, and targeted online study resource curation. Grounded in 18 foundational works spanning community QA verification, dense semantic retrieval, RAG evaluation, explainable trust-aware recommendation, and duplicate question detection, PlacementIQ achieves 100\% query-path routing accuracy across 13 conversational test cases on a 1,770-question computer science corpus and crowdsourced campus logs, while identifying concrete security, deduplication, and RAGAs benchmarking priorities for production deployment.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Retrieval-Augmented Generation, Campus Placement Intelligence, Crowdsourced Verification, Vector Databases, pgvector, HNSW, Semantic Search, Trust-Aware Recommendation, Duplicate Question Detection.
+Crowdsourced Knowledge, Campus Placement Intelligence, Semantic Search, Retrieval-Augmented Generation, Vector Databases, pgvector, HNSW, Trust-Aware Recommendation, Duplicate Question Detection.
 \end{IEEEkeywords}
 
 \section{Introduction}
 
-\subsection{Background}
-Campus recruitment in engineering institutions involves multi-stage technical and behavioral assessments tailored by each visiting company and job role. Unlike standardized competitive exams, campus interview patterns evolve every hiring season across Online Assessments (OA), Data Structures and Algorithms (DSA), Low-Level and System Design, core Computer Science fundamentals (DBMS, OS, Computer Networks), and company-specific behavioral rounds such as Amazon Leadership Principles.
+\subsection{Background and Motivation}
+Campus recruitment is a defining milestone in the academic journey of engineering students. While core preparation covers programming, Data Structures and Algorithms (DSA), Database Management Systems (DBMS), Operating Systems (OS), and Computer Networks, actual hiring outcomes depend heavily on company- and role-specific expectations. A software engineering role at a product firm may emphasize multi-round DSA, Low-Level Design (LLD), and behavioral Leadership Principles, whereas a campus analyst or digital track may focus on Core Java, SQL joins, web fundamentals, and HR fit.
 
-\subsection{Campus Knowledge Loss Across Student Generations}
-When graduating seniors complete their interviews, their round-by-round experiences are rarely captured in a structured, searchable institutional repository. Instead, insights are shared verbally or lost in ephemeral messaging threads. Consequently, incoming cohorts face two persistent barriers: (1)~\textit{intergenerational knowledge loss} as each graduating batch leaves campus, and (2)~\textit{noise and unreliability} from unverified internet blogs that do not reflect current on-campus expectations or college-specific hiring tracks.
-
-\subsection{Limitations of Existing Preparation Platforms}
-Generic coding platforms (e.g., LeetCode, GeeksforGeeks) and employer review sites (e.g., Glassdoor) aggregate massive volumes of uncurated content without institutional context, peer verification gates, or conversational synthesis. Keyword search fails when students ask natural-language questions such as \textit{``Which companies offer above 8 LPA?''} or \textit{``Prepare me for TCS Prime based on recent rounds.''}
+Students who have recently completed interviews possess high-value institutional knowledge: the exact rounds conducted, question difficulty, follow-up probes, and compensation packages. However, because this knowledge is typically shared verbally or in ephemeral chat threads, incoming batches cannot easily search, filter, or verify it. Generic coding portals and public employer review sites lack college-specific context, peer verification gates, and conversational synthesis.
 
 \subsection{Problem Statement}
-There is a need for an accessible, trustworthy, crowdsourced placement intelligence system that: (1)~captures structured multi-round interview experiences from students, (2)~enforces peer verification before promoting entries, (3)~indexes verified and newly submitted experiences into a vector store automatically, (4)~provides a conversational RAG coach with explainable source citations, multi-turn clarification, and targeted study resources, and (5)~establishes an extensible foundation for automated quality evaluation and duplicate consolidation for future cohorts.
+Two students frequently describe the same interview question using entirely different phrasing (e.g., \textit{``implement O(1) LRU cache''} versus \textit{``design a least recently used eviction structure''}). Strict lexical keyword search fails to connect such semantic paraphrases. Conversely, unconstrained generative AI chatbots can produce plausible-sounding practice questions without any evidence that a target company actually asks them on campus. Therefore, a trustworthy campus placement platform must:
+\begin{enumerate}
+    \item Capture structured multi-round interview experiences alongside compensation and role metadata.
+    \item Separate peer-reviewed (\textit{Verified}) reports from newly submitted (\textit{Under Review}) entries via community feedback.
+    \item Index submissions into a hybrid relational-and-vector store for fast semantic retrieval.
+    \item Provide a query-aware AI coach that grounds answers in recorded experiences, asks clarifying questions when intent is ambiguous, handles unseen technical topics dynamically, and cites source records transparently.
+\end{enumerate}
 
-\subsection{Objectives and Contributions}
-The primary contributions of this work are summarized as follows:
+\subsection{Research Scope and Contributions}
+The work documented in this paper has two complementary aims: (1)~an \textit{engineering aim} to design and implement a modular web frontend, a transactional Spring Boot backend, a relational/vector PostgreSQL store, and a decoupled FastAPI AI service; and (2)~a \textit{research aim} to examine how community-verified interview knowledge can be retrieved, evaluated, deduplicated, and explained for future generations of students. Our primary contributions are:
 \begin{itemize}
-    \item \textbf{Microservice Architecture:} We design and implement a decoupled three-tier architecture comprising a React~19 + Vite + Tailwind/DaisyUI frontend, a Spring Boot~3.2 (\texttt{core-service}) transactional backend, and a FastAPI (\texttt{ai-service}) vector retrieval engine.
-    \item \textbf{Verification-Gated Vector Indexing:} We implement a community voting workflow where submissions start as \texttt{PENDING} and automatically transition to \texttt{VERIFIED} at $+5$ net upvotes, triggering asynchronous \texttt{RestClient} calls to \texttt{/embed} in \texttt{ai-service}.
-    \item \textbf{Hybrid Query-Aware RAG Engine:} We combine 384-dimensional cosine similarity search (\texttt{pgvector} HNSW with a NumPy fallback) with structured CTC/LPA filtering, automatic company/role detection, multi-turn clarification prompts, and dynamic resource curation for unseen topics.
-    \item \textbf{Gamified Contributor Ecosystem:} We integrate Google OAuth~2.0 token verification, a Contributor Leaderboard with rank badges displayed directly on Dashboard highlights, and a Company Hiring Radar with Topic Pulse filtering.
+    \item \textbf{Decoupled Microservice Architecture:} A clean separation between React~19 + Vite, Spring Boot~3.2 (\texttt{core-service}), and FastAPI (\texttt{ai-service}), enabling independent scaling of transactional workflows and vector/LLM pipelines.
+    \item \textbf{Hybrid 384-d Vector + Structured RAG:} Support for PostgreSQL \texttt{pgvector} (HNSW cosine index) with an in-memory NumPy fallback, combined with exact-term boosting, deterministic CTC/LPA filtering, and multi-turn clarification.
+    \item \textbf{Dynamic Unseen-Topic Curation:} Automatic extraction of technical concepts from newly submitted user experiences (e.g., CUDA, Kubernetes MIG) to generate tailored study hints and external learning links without manual reconfiguration.
+    \item \textbf{Transparent Engineering & Evaluation Roadmap:} Explicit distinction between implemented prototype capabilities and remaining production hardening (per-user vote uniqueness, duplicate consolidation, and RAGAs benchmarking).
 \end{itemize}
 
-\section{Literature Review}
+\section{Background and Related Work}
 
-This section synthesizes eighteen foundational and recent works across six research domains that directly inform the design, retrieval pipeline, trust model, and future roadmap of PlacementIQ.
+This section reviews eighteen foundational and recent works across six core research areas that underpin PlacementIQ's design and future evolution.
 
 \subsection{Community-Based Knowledge Collection and Verification}
-Crowdsourced Q\&A platforms depend on reliable mechanisms to separate high-value contributions from noisy or incomplete posts. Shah and Pomerantz~\cite{shah2010} investigated evaluating and predicting answer quality in community QA using content and social signals. Chen et al.~\cite{chen2012} introduced vote calibration to correct popularity and position biases in community voting systems. Dalip et al.~\cite{dalip2013} exploited user feedback in a learning-to-rank framework on Stack Overflow to surface superior answers, while Yao et al.~\cite{yao2015} demonstrated automated detection of high-quality posts in community QA sites. PlacementIQ builds on these findings by gating vector promotion behind a community upvote threshold ($+5$ net votes) and tracking contributor reputation on a live leaderboard.
+Unlike static, centrally authored encyclopedias, community Q\&A platforms grow through decentralized user participation. Shah and Pomerantz~\cite{shah2010} demonstrated that answer quality in community QA can be predicted using textual features and contributor metadata. However, raw upvote counts suffer from popularity and timing biases; Chen et al.~\cite{chen2012} introduced vote calibration in community QA systems to normalize votes against exposure bias. Dalip et al.~\cite{dalip2013} exploited user feedback signals in a learning-to-rank framework on Stack Overflow to rank superior technical answers, while Yao et al.~\cite{yao2015} proposed automated detection of high-quality posts in community QA sites. PlacementIQ applies these principles by gating verification behind a configurable $+5$ net-vote threshold and surfacing contributor leaderboard ranks directly alongside Dashboard experience highlights.
 
 \subsection{Semantic Search and Information Retrieval}
-Lexical retrieval models such as TF-IDF and BM25~\cite{robertson2009} perform well on exact keyword overlap but miss semantic paraphrases (e.g., matching \textit{``deadlock prevention''} with \textit{``avoidance of circular wait''}). Reimers and Gurevych~\cite{reimers2019} introduced Sentence-BERT using Siamese networks to generate dense sentence embeddings suitable for fast cosine similarity comparison. Karpukhin et al.~\cite{karpukhin2020} extended dense retrieval to open-domain QA with Dense Passage Retrieval (DPR), while Khattab and Zaharia~\cite{khattab2020} proposed ColBERT for efficient late-interaction passage search. To scale vector lookup, Malkov and Yashunin~\cite{malkov2018} introduced Hierarchical Navigable Small World (HNSW) graphs, which \texttt{pgvector}~\cite{pgvector} embeds directly inside PostgreSQL.
+Classical lexical retrieval frameworks such as TF-IDF and BM25~\cite{robertson2009} rank documents efficiently when query terms match document terms verbatim, but degrade on vocabulary mismatch (e.g., \textit{``deadlock prevention''} vs.\ \textit{``avoiding circular wait''}). Reimers and Gurevych~\cite{reimers2019} introduced Sentence-BERT (SBERT) using Siamese BERT networks to encode sentences into fixed-dimensional vectors comparable via cosine similarity in milliseconds. Karpukhin et al.~\cite{karpukhin2020} advanced dense retrieval with Dense Passage Retrieval (DPR) using dual encoders, while Khattab and Zaharia~\cite{khattab2020} proposed ColBERT for fine-grained late interaction between query and document tokens. To scale high-dimensional vector search, Malkov and Yashunin~\cite{malkov2018} developed Hierarchical Navigable Small World (HNSW) graphs, which \texttt{pgvector}~\cite{pgvector} integrates into PostgreSQL to unify relational SQL metadata filtering with sub-linear Approximate Nearest Neighbor (ANN) search.
 
 \subsection{Retrieval-Augmented Generation and AI Question Answering}
-Lewis et al.~\cite{lewis2020} formalized RAG to combine parametric sequence-to-sequence models with non-parametric dense retrieval indices, reducing hallucinations and enabling source provenance. Gao et al.~\cite{gao2024} surveyed Naive, Advanced, and Modular RAG architectures, emphasizing pre-retrieval routing and post-retrieval filtering. To evaluate RAG pipelines without costly human annotation, Es et al.~\cite{es2024} introduced RAGAs for automated assessment of faithfulness, answer relevance, and context precision.
+Lewis et al.~\cite{lewis2020} introduced RAG to pair parametric language models with non-parametric dense retrieval indices, curbing hallucinations and enabling explicit source provenance. Gao et al.~\cite{gao2024} categorized RAG architectures into Naive, Advanced, and Modular RAG, highlighting pre-retrieval query routing, metadata filtering, and post-retrieval reranking. To automate evaluation without manual labeling, Es et al.~\cite{es2024} proposed RAGAs, measuring \textit{faithfulness}, \textit{answer relevance}, and \textit{context precision}.
 
 \subsection{System Evaluation and Performance}
-Yu et al.~\cite{yu2024} surveyed RAG evaluation methodologies, separating retrieval metrics (Precision@$k$, Recall@$k$, MRR, nDCG) from generation faithfulness metrics. Brown et al.~\cite{brown2025} presented a systematic literature review of RAG techniques, metrics, and deployment challenges, highlighting latency-accuracy trade-offs and domain-specific grounding. PlacementIQ adopts this separation by evaluating query-path routing, structured CTC accuracy, and retrieval latency independently.
+Yu et al.~\cite{yu2024} surveyed RAG evaluation methodologies, emphasizing that retrieval quality (Precision@$k$, Recall@$k$, MRR, nDCG) must be measured separately from generation faithfulness. Brown et al.~\cite{brown2025} provided a systematic literature review of RAG techniques, metrics, and deployment challenges, noting latency-accuracy trade-offs and domain grounding gaps. Following these guidelines, PlacementIQ evaluates conversational query routing and retrieval latency separately from downstream LLM synthesis.
 
 \subsection{Trust, Explainability, and Recommendations}
-Student preparation platforms require transparent, trustworthy recommendations. Dong et al.~\cite{dong2022} surveyed deep learning approaches for trust-aware recommender systems, emphasizing user reputation and provenance. Balog et al.~\cite{balog2019} advocated transparent, scrutable, and explainable user models so users understand why specific items are recommended. In PlacementIQ, every AI response attaches clickable company-experience reference pills, verification status badges (\textit{Verified} vs.\ \textit{Under Review}), and contributor leaderboard ranks.
+For students making high-stakes career preparation decisions, opaque recommendations erode trust. Dong et al.~\cite{dong2022} surveyed deep learning approaches for trust-aware recommender systems, stressing user reputation and provenance tracking. Balog et al.~\cite{balog2019} proposed transparent, scrutable, and explainable user models so users can inspect and steer why items are suggested. PlacementIQ incorporates scrutable UX by attaching clickable experience reference pills, verification status badges (\textit{Verified} vs.\ \textit{Under Review}), and clickable study links to every AI Coach response.
 
 \subsection{Duplicate Question Detection}
-Crowdsourced interview repositories accumulate semantically identical questions phrased differently across campuses (e.g., \textit{``LRU Cache in O(1)''} vs.\ \textit{``Least Recently Used cache design''}). Faseeh et al.~\cite{faseeh2024} proposed a hybrid CNN-LSTM text similarity model for duplicate question detection in Q\&A platforms, while Moeini et al.~\cite{moeini2026} combined semantic and statistical features with question scores on Stack Overflow. Integrating duplicate detection at submission time is a key future enhancement for PlacementIQ to consolidate recurring campus questions without losing frequency counts. Table~\ref{tab:literature} summarizes the reviewed literature.
+As crowdsourced interview banks scale across academic years, students inevitably submit semantically duplicate questions under different wording. Faseeh et al.~\cite{faseeh2024} proposed a hybrid CNN-LSTM similarity model for efficient duplicate question detection on Q\&A platforms, while Moeini et al.~\cite{moeini2026} combined semantic embeddings with statistical features and question scores on Stack Overflow. Integrating duplicate detection into PlacementIQ's submission flow will allow future cohorts to see exact question recurrence frequencies without cluttering the search index. Table~\ref{tab:literature} summarizes the reviewed literature.
 
 \begin{table*}[t]
 \centering
-\caption{Summary of Reviewed Literature Across Six Core Research Domains}
+\caption{Comparison of Reviewed Literature Across Six Research Domains and PlacementIQ}
 \label{tab:literature}
-\begin{tabular}{p{0.8cm} p{3.2cm} p{4.2cm} p{3.9cm} p{3.9cm}}
+\begin{tabular}{p{0.9cm} p{3.1cm} p{4.2cm} p{3.8cm} p{3.9cm}}
 \toprule
-\textbf{Ref.} & \textbf{Research Area} & \textbf{Core Method} & \textbf{Key Contribution} & \textbf{Relevance to PlacementIQ} \\
+\textbf{Ref.} & \textbf{Research Area} & \textbf{Method / Architecture} & \textbf{Key Advantage} & \textbf{Relevance / Gap Addressed} \\
 \midrule
-\cite{shah2010,chen2012} & Community QA Quality & Answer quality prediction \& vote calibration & Mitigates voting bias in peer QA & Motivates calibrated $+5$ peer verification \\
-\cite{dalip2013,yao2015} & Community Ranking & Feedback learning-to-rank \& post quality & Surfaces reliable community posts & Informs upvote ranking \& reputation \\
-\cite{robertson2009} & Lexical Retrieval & Probabilistic BM25 ranking & Strong exact-term baseline & Complemented by term-boosted search \\
-\cite{reimers2019,karpukhin2020,khattab2020} & Dense Semantic Retrieval & Sentence-BERT, DPR, ColBERT & Fast dense semantic matching & Motivates 384-d cosine retrieval \\
-\cite{malkov2018,pgvector} & Vector Indexing & HNSW graph index in PostgreSQL & Sub-linear ANN + SQL metadata & Powers \texttt{question\_embeddings} table \\
-\cite{lewis2020,gao2024,es2024} & RAG & Grounded generation + Modular RAG + RAGAs & Reduces hallucination; auto-eval & Core Prep Hub pipeline \& eval plan \\
-\cite{yu2024,brown2025} & System Evaluation & Retrieval vs.\ generation metric split & Standardized RAG benchmarking & Guides multi-metric test framework \\
-\cite{dong2022,balog2019} & Trust \& Explainability & Trust-aware \& scrutable user models & Transparent, auditable suggestions & Clickable citations \& rank badges \\
-\cite{faseeh2024,moeini2026} & Duplicate Detection & Hybrid CNN-LSTM \& semantic-statistical & Merges duplicate Q\&A entries & Future deduplication on submission \\
-\textbf{Ours} & \textbf{Campus Intelligence} & \textbf{Spring Boot + FastAPI Hybrid RAG} & \textbf{Peer-verified, multi-turn, dynamic} & \textbf{End-to-end institutional platform} \\
+\cite{shah2010,chen2012} & Community QA Quality & Answer prediction \& vote calibration & Corrects exposure/popularity bias & Motivates calibrated $+5$ peer verification \\
+\cite{dalip2013,yao2015} & Community Ranking & Feedback LTR \& post quality scoring & Surfaces high-signal community posts & Guides upvote ranking \& leaderboard rep \\
+\cite{robertson2009} & Lexical Retrieval & Probabilistic BM25 ranking & Fast exact-term matching & Baseline paired with hybrid term boost \\
+\cite{reimers2019,karpukhin2020,khattab2020} & Dense Retrieval & SBERT, DPR dual-encoder, ColBERT & Captures semantic paraphrases & Motivates 384-d dense vector retrieval \\
+\cite{malkov2018,pgvector} & Vector Indexing & HNSW graph inside PostgreSQL & Sub-linear ANN + SQL joins & Powers \texttt{question\_embeddings} index \\
+\cite{lewis2020,gao2024,es2024} & RAG & Grounded generation, Modular RAG, RAGAs & Provenance + automated eval & Core Prep Hub pipeline \& eval plan \\
+\cite{yu2024,brown2025} & System Evaluation & Retrieval vs.\ generation metric split & Isolates retrieval from LLM errors & Guides Precision@$k$ \& routing evaluation \\
+\cite{dong2022,balog2019} & Trust \& Explainability & Trust-aware & scrutable user models & Transparent, auditable suggestions & Clickable citations \& rank badges \\
+\cite{faseeh2024,moeini2026} & Duplicate Detection & Hybrid CNN-LSTM \& semantic-statistical & Consolidates duplicate questions & Future deduplication at submission \\
+\textbf{Ours} & \textbf{Placement Intelligence} & \textbf{Spring Boot + FastAPI Hybrid RAG} & \textbf{Peer-verified, multi-turn, dynamic} & \textbf{End-to-end campus memory system} \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\section{Proposed Methodology}
+\section{System Requirements and Architecture}
 
-PlacementIQ is designed as a modular microservices platform spanning authentication, crowdsourced submission, peer verification, vector indexing, and conversational RAG preparation (Fig.~\ref{fig:arch}).
+\subsection{User and System Requirements}
+The primary user is an engineering student preparing for campus placements, alongside community reviewers and administrators. Table~\ref{tab:reqs} maps each functional requirement to its current implementation in the PlacementIQ repository.
+
+\begin{table}[t]
+\centering
+\caption{System Requirements and Implementation Mapping}
+\label{tab:reqs}
+\begin{tabular}{p{2.1cm} p{2.8cm} p{2.8cm}}
+\toprule
+\textbf{Requirement} & \textbf{Expected Behavior} & \textbf{Current Implementation} \\
+\midrule
+Experience contribution & Collect company, role, CTC, rounds, questions & 3-step React wizard + Spring Boot API \\
+Structured storage & Persist experience + one-to-many questions & JPA \texttt{InterviewExperience} \& \texttt{QuestionItem} \\
+Community feedback & Upvote/downvote with $+5$ verification gate & \texttt{POST /experiences/\{id\}/vote} + Verify UI \\
+Semantic retrieval & Natural-language search across rounds & FastAPI \texttt{/embed}, \texttt{/search}, 384-d cosine \\
+Query-aware AI Coach & Company/role/CTC Q\&A + clarification + study links & FastAPI \texttt{/chat} + Prep Hub Markdown UI \\
+Auth \& Leaderboard & Google OAuth~2.0 + contributor rank badges & \texttt{AuthController} + Dashboard rank pills \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Architecture Overview}
+PlacementIQ is structured as three decoupled runtime components communicating over HTTP/JSON (Fig.~\ref{fig:arch}):
+\begin{enumerate}
+    \item \textbf{Frontend (React~19 + Vite, Port 5173):} Provides the Landing Page, Google OAuth Sign-In/Sign-Up, Dashboard (Company Hiring Radar, Topic Pulse, Featured Highlights, and Full Detail Modal), 3-step Submit Experience form, Community Verification queue, AI Prep Hub, Analytics, College Portal, and Leaderboard. API URLs are parameterized via \texttt{VITE\_CORE\_API\_URL} and \texttt{VITE\_AI\_API\_URL} with Vite dev-server proxies (\texttt{/api} and \texttt{/ai}).
+    \item \textbf{Core Backend (Spring Boot~3.2, Java~17, Port 8080):} Manages users, Google OAuth~2.0 token verification, interview experiences, voting thresholds, aggregate analytics (\texttt{/api/analytics/summary}), and asynchronous vector indexing (\texttt{AiIndexingService}).
+    \item \textbf{AI Microservice (FastAPI, Python, Port 8000):} Handles 384-d embedding generation, PostgreSQL/\texttt{pgvector} storage (with NumPy fallback), incremental synchronization from \texttt{core-service}, semantic search, and query-aware RAG coaching.
+\end{enumerate}
 
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-    node distance=0.7cm and 0.6cm,
-    box/.style={rectangle, draw=blue!60!black, fill=blue!5, rounded corners=4pt, minimum width=2.6cm, minimum height=0.75cm, align=center, font=\scriptsize\sffamily},
+    node distance=0.7cm and 0.5cm,
+    box/.style={rectangle, draw=blue!60!black, fill=blue!5, rounded corners=4pt, minimum width=2.55cm, minimum height=0.8cm, align=center, font=\scriptsize\sffamily},
     arrow/.style={-{Stealth[length=2mm]}, thick, draw=black!70}
 ]
 \node[box] (ui) {React 19 + Vite UI\\(Dashboard, Prep Hub, Verify)};
-\node[box, below left=0.9cm and 0.2cm of ui] (core) {Spring Boot Core\\(\texttt{core-service} :8080)\\OAuth, JPA, +5 Verify};
-\node[box, below right=0.9cm and 0.2cm of ui] (ai) {FastAPI AI Engine\\(\texttt{ai-service} :8000)\\384-d Hybrid RAG};
-\node[box, below=1.0cm of core] (pg) {PostgreSQL + \texttt{pgvector}\\(HNSW Index / H2 Fallback)};
+\node[box, below left=0.95cm and 0.15cm of ui] (core) {Spring Boot Core (:8080)\\OAuth, JPA, +5 Verify};
+\node[box, below right=0.95cm and 0.15cm of ui] (ai) {FastAPI AI Engine (:8000)\\384-d Hybrid RAG};
+\node[box, below=0.95cm of core] (pg) {PostgreSQL + \texttt{pgvector}\\(HNSW Index / H2 Fallback)};
 
 \draw[arrow] (ui) -- node[left, font=\tiny] {REST / JWT} (core);
 \draw[arrow] (ui) -- node[right, font=\tiny] {/search, /chat} (ai);
@@ -139,86 +168,120 @@ PlacementIQ is designed as a modular microservices platform spanning authenticat
 \draw[arrow] (core) -- (pg);
 \draw[arrow] (ai) -- (pg);
 \end{tikzpicture}
-\caption{System Architecture of PlacementIQ.}
+\caption{High-Level Microservice Architecture of PlacementIQ.}
 \label{fig:arch}
 \end{figure}
 
-\subsection{Authentication and User Roles}
-The React frontend integrates \texttt{@react-oauth/google}. When a user signs in via Google OAuth~2.0, \texttt{AuthController} in \texttt{core-service} validates the Google \texttt{accessToken} against Google's \texttt{oauth2/v3/userinfo} endpoint (or \texttt{idToken} via \texttt{tokeninfo} with audience verification), checks \texttt{email\_verified}, and provisions or updates the user record in JPA. Role-aware views support students, community verifiers, and administrators.
+\subsection{Technology Stack Rationale}
+Table~\ref{tab:stack} summarizes the technology choices. Using Java Spring Boot for transactional state and Python FastAPI for vector/LLM operations avoids forcing ML libraries into the JVM while preserving strict relational integrity. Using \texttt{pgvector} inside PostgreSQL eliminates the operational overhead of running a separate vector database alongside the primary relational database.
 
-\subsection{Experience Submission and Verification Pipeline}
-Candidates submit multi-round interview experiences via a 3-step wizard (\texttt{SubmitExperience.jsx}), capturing company, role, CTC (LPA), interview type (\textit{On-Campus}, \textit{Off-Campus}, \textit{Referral}), overall summary, and structured \texttt{QuestionItem} rounds. New submissions default to \texttt{status = "PENDING"} (\textit{Under Review}). On each peer upvote via \texttt{POST /api/experiences/\{id\}/vote}, \texttt{ExperienceController} evaluates:
+\begin{table}[t]
+\centering
+\caption{Technology Stack and Architectural Rationale}
+\label{tab:stack}
+\begin{tabular}{p{1.6cm} p{2.7cm} p{3.4cm}}
+\toprule
+\textbf{Layer} & \textbf{Technology} & \textbf{Role in System} \\
+\midrule
+Frontend & React~19, Vite, Tailwind, DaisyUI & Interactive UI, OAuth, Markdown chat \\
+Core API & Java~17, Spring Boot~3.2, JPA & Auth, submissions, $+5$ voting, analytics \\
+AI Engine & Python, FastAPI, NumPy & Embeddings, sync, hybrid search, RAG \\
+Database & PostgreSQL + \texttt{pgvector} & Relational tables + HNSW vector index \\
+Dev Fallback & H2 in-memory + NumPy store & Zero-Docker local development \\
+Deployment & Docker Compose + \texttt{.env} & Reproducible local/cloud setup \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Data Model and Semantic Retrieval Method}
+
+\subsection{Relational and Vector Data Organization}
+The core persistence layer models two primary JPA entities in a one-to-many relationship:
+\begin{itemize}
+    \item \texttt{InterviewExperience}: stores \texttt{id}, \texttt{company}, \texttt{role}, \texttt{interviewType}, \texttt{date}, \texttt{studentBranch}, \texttt{ctcLpa}, \texttt{authorId}, \texttt{authorName}, \texttt{authorEmail}, \texttt{upvotes}, \texttt{downvotes}, \texttt{verified}, \texttt{status} (\texttt{PENDING} or \texttt{VERIFIED}), \texttt{overallSummary}, and \texttt{createdAt}.
+    \item \texttt{QuestionItem}: stores \texttt{id}, \texttt{roundName}, \texttt{category}, \texttt{difficulty}, \texttt{questionText}, and \texttt{topics}, joined via \texttt{experience\_id}.
+\end{itemize}
+In \texttt{ai-service}, the \texttt{question\_embeddings} table stores \texttt{question\_id} (unique), \texttt{experience\_id}, \texttt{company}, \texttt{role}, \texttt{category}, \texttt{topics}, \texttt{content}, \texttt{tags} (\texttt{TEXT[]}), and \texttt{embedding vector(384)} indexed with \texttt{USING hnsw (embedding vector\_cosine\_ops)}. Database records are namespaced as $10{,}000{,}000 + \text{id}$ so user-submitted items never collide with bulk-imported benchmark rows.
+
+\subsection{Embedding Generation and Normalization}
+Every question and incoming search query is mapped to a 384-dimensional vector. When \texttt{GEMINI\_API\_KEY} or \texttt{OPENAI\_API\_KEY} is configured, \texttt{ai-service} calls \texttt{text-embedding-004} or \texttt{text-embedding-3-small} with \texttt{output\_dimensionality = 384}. When external keys are absent, a deterministic local feature-hashing encoder filters stopwords, hashes unigrams (weight $3.0$), word bigrams (weight $2.5$), and character trigrams (weight $0.4$) into 384 buckets via \texttt{blake2b}. All vectors undergo $L_2$ normalization:
 \begin{equation}
-\text{netVotes} = \text{upvotes} - \text{downvotes} \geq \tau, \quad \tau = 5
+\hat{x} = \frac{x}{\|x\|_2}
 \end{equation}
-Upon crossing $\tau = 5$, the record transitions to \texttt{VERIFIED} and \texttt{AiIndexingService} asynchronously dispatches question payloads to \texttt{ai-service} (\texttt{POST /embed}) using a namespaced identifier ($10{,}000{,}000 + \text{id}$) to prevent collisions with bulk-imported datasets.
 
-\subsection{Hybrid Vector Storage and Synchronization}
-\texttt{ai-service} maintains a 384-dimensional vector index in PostgreSQL (\texttt{question\_embeddings} with \texttt{vector(384)} and an HNSW cosine index), seamlessly falling back to an in-memory NumPy vector store when PostgreSQL is offline. Embeddings are generated via Gemini (\texttt{text-embedding-004}), OpenAI (\texttt{text-embedding-3-small}), or a deterministic 384-d blake2b token + bigram + character 3-gram feature hash with $L_2$ normalization. \texttt{sync\_from\_core\_service()} incrementally mirrors \texttt{core-service} records and prunes deleted vectors so RAG reflects the exact live database state.
+\subsection{Hybrid Similarity and Ranking}
+For a normalized query vector $q$ and document vector $d$, cosine similarity reduces to the inner product:
+\begin{equation}
+\cos(q, d) = \frac{q \cdot d}{\|q\|_2 \, \|d\|_2}
+\end{equation}
+In \texttt{pgvector}, retrieval executes \texttt{1 - (embedding <=> q::vector)} ordered by cosine distance with SQL \texttt{LOWER(...)} filters on company, role, and category. In the NumPy fallback, cosine similarity is combined with a bounded exact-term overlap boost ($+0.35 \times \text{term\_hits}/|q_{\text{terms}}|$) to preserve precision on specific technical acronyms (e.g., \textit{LRU}, \textit{JWT}, \textit{CUDA}).
 
-\subsection{Query-Aware RAG, Clarification, and Dynamic Topic Analysis}
-At query time (\texttt{POST /chat}), \texttt{ai-service} executes a multi-stage intent and retrieval pipeline (Algorithm~1):
+\subsection{Verification-Gated Indexing and Sync}
+When a user submits an experience, \texttt{core-service} saves it with \texttt{status = "PENDING"} and triggers \texttt{AiIndexingService.indexExperienceAsync()} so newly shared questions are immediately searchable while visibly badged as \textit{Under Review}. Upon reaching $\text{upvotes} - \text{downvotes} \geq 5$, \texttt{ExperienceController} promotes the record to \texttt{VERIFIED} and re-indexes it. Additionally, \texttt{sync\_from\_core\_service()} in \texttt{ai-service} maintains signature hashes (\texttt{SYNCED\_DB\_SIGNATURES}) to incrementally update modified entries and prune deleted records.
+
+\subsection{Query-Aware RAG, Clarification, and Unseen Topics}
+To prevent one-size-fits-all answers, \texttt{POST /chat} executes a structured decision pipeline (Algorithm~1):
 \begin{enumerate}
-    \item \textbf{Clarification Detection:} If a user asks an ambiguous topic question without a company (e.g., \textit{``How should I prepare for behavioral rounds?''}) or targets a multi-role company (e.g., \textit{``prepare me for TCS''} with both \textit{TCS Digital} and \textit{TCS Prime}), the engine returns a \texttt{Quick Clarification} with clickable \texttt{clarification\_options} and stores \texttt{pending\_query} on the client.
-    \item \textbf{Structured Queries:} Compensation threshold queries (e.g., \textit{``companies above 8 lakhs''}) and company availability queries (\textit{``list of companies available''}) are answered deterministically from \texttt{EXPERIENCE\_CACHE} with exact \texttt{ctcLpa} sorting.
-    \item \textbf{Preparation Guide \& Unseen Topic Curation:} For preparation queries (including typo-tolerant detection via \texttt{difflib}), \texttt{\_answer\_prep\_query} synthesizes all reported rounds, appends related cross-company questions, and calls \texttt{\_curate\_study\_resources}. For unseen technical concepts not in the curated catalog (e.g., CUDA, Kubernetes MIG), \texttt{\_extract\_dynamic\_topics} extracts key terms and generates targeted study links and conceptual preparation hints dynamically.
+    \item \textbf{Clarification Handling:} Short greetings (\textit{``hi''}, \textit{``help''}), generic topic questions without a company (e.g., \textit{``How should I prepare for behavioral rounds?''}), and multi-role companies (e.g., \textit{``prepare me for TCS''} when both \textit{TCS Digital} and \textit{TCS Prime} exist) return a \texttt{Quick Clarification} card with clickable \texttt{clarification\_options}. When the user selects an option (e.g., \textit{``All Companies''} or \textit{``TCS Prime''}), the frontend sends \texttt{pending\_query} back to resolve the original question.
+    \item \textbf{Deterministic Compensation & Listing Queries:} Queries containing \textit{LPA}, \textit{lakhs}, \textit{package}, \textit{average}, or \textit{list of companies} are answered directly from \texttt{EXPERIENCE\_CACHE} with exact numeric threshold filtering ($\geq$ or $\leq$) and descending CTC sorting.
+    \item \textbf{Typo-Tolerant Prep Coaching & Dynamic Resource Curation:} Using \texttt{difflib} fuzzy matching, preparation queries (even with typos like \textit{``preapre fro amazon''}) trigger \texttt{\_answer\_prep\_query()}, which organizes: (1)~reported round questions with tailored \textit{How to prepare} guidance, (2)~related cross-company practice questions, (3)~curated online study links, and (4)~a readiness checklist. For unseen topics not in \texttt{CURATED\_RESOURCE\_CATALOG}, \texttt{\_extract\_dynamic\_topics()} extracts technical keywords and generates targeted study links dynamically.
 \end{enumerate}
 
 \begin{figure}[t]
 \centering
 \fbox{\parbox{0.94\columnwidth}{
 \scriptsize\ttfamily
-\textbf{Algorithm 1: PlacementIQ Query-Aware RAG}\\
+\textbf{Algorithm 1: PlacementIQ Query-Aware RAG Pipeline}\\
 \textbf{Input:} query $q$, previous\_company $c_{\text{prev}}$, pending\_query $q_{\text{pend}}$\\
-\textbf{Output:} response $a$, references $R$, resources $S$, options $O$\\
-1: Sync live experiences from core-service\\
+\textbf{Output:} answer $a$, references $R$, resources $S$, options $O$\\
+1: Sync \texttt{EXPERIENCE\_CACHE} & vectors from \texttt{core-service}\\
 2: \textbf{if} $q_{\text{pend}} \neq \emptyset$ \textbf{then} $q \leftarrow \text{Combine}(q_{\text{pend}}, q)$\\
 3: $(c, r) \leftarrow \text{DetectCompanyAndRole}(q)$\\
-4: \textbf{if} IsAmbiguous($q, c, r$) \textbf{then return} Clarification($O$)\\
+4: \textbf{if} IsVagueOrAmbiguous($q, c, r$) \textbf{then return} Clarification($O$)\\
 5: \textbf{if} IsUnlistedCompany($q, c$) \textbf{then return} NoDataNotice($O$)\\
 6: $M \leftarrow \text{HybridVectorSearch}(q, c, r, \text{top\_k}=25)$\\
 7: \textbf{if} IsPackageQuery($q$) \textbf{then return} FilterByCTC($q, c$)\\
 8: \textbf{if} IsPrepIntent($q$) \textbf{then}\\
 9: \quad $S \leftarrow \text{CurateAndExtractDynamicResources}(M)$\\
 10: \quad \textbf{return} StructuredPrepGuide($M, S, R$)\\
-11: \textbf{return} QueryAwareAnswer($q, M, R$)
+11: \textbf{if} IsCompanyListQuery($q$) \textbf{then return} SummarizeCounts($R$)\\
+12: \textbf{return} FocusedTopicAnswer($q, M, R$)
 }}
 \end{figure}
 
-\subsection{Prototype Implementation and User Interface}
-The frontend provides: (1)~a \textbf{Dashboard} featuring live KPI cards, a \textbf{Company Hiring Radar} bento grid, interactive \textbf{Topic Pulse} chips, \textbf{All / Verified / Under Review} filters, contributor \textbf{Leaderboard Rank} badges, and a full-detail modal; (2)~a \textbf{Community Verification} queue with upvote/downvote reputation tracking; (3)~an \textbf{AI Prep Hub} with formatted Markdown rendering, clickable clarification chips, clickable company-experience reference pills, and external study resource pills; and (4)~an \textbf{Analytics} dashboard.
-
 \section{Results and Discussion}
 
-\subsection{Experimental Setup}
-We evaluated PlacementIQ using two complementary test beds: (1)~a 1,770-question computer science interview dataset (\texttt{askedbefore\_cs\_interview\_questions.csv}) spanning 19 companies, and (2)~a 13-experience crowdsourced campus dataset across 10 companies (\textit{Cognizant}, \textit{TCS}, \textit{Oracle}, \textit{Amazon}, \textit{Accenture}, \textit{Infosys}, \textit{Deloitte}, \textit{Microsoft}, \textit{Google}, and \textit{Nvidia}), including newly submitted unseen topics (CUDA, Kubernetes MIG).
+\subsection{Experimental Datasets}
+We evaluated PlacementIQ on two live test beds: (1)~a 1,770-question computer science interview corpus (\texttt{askedbefore\_cs\_interview\_questions.csv}) covering 19 companies via \texttt{/embed-batch}, and (2)~a 13-experience crowdsourced campus dataset across 10 companies (\textit{Cognizant}, \textit{TCS}, \textit{Oracle}, \textit{Amazon}, \textit{Accenture}, \textit{Infosys}, \textit{Deloitte}, \textit{Microsoft}, \textit{Google}, and \textit{Nvidia}), including newly submitted unseen topics (CUDA warp scheduling, shared memory bank conflicts, and Kubernetes GPU MIG scheduling).
 
-\subsection{Functional and RAG Routing Evaluation}
-Table~\ref{tab:routing} summarizes the observed behavior across 13 distinct conversational query categories tested against the live \texttt{ai-service} endpoint (\texttt{POST /chat}). All 13 scenarios routed to the intended handler without hallucinating unlisted company data.
+\subsection{Conversational Query-Path Verification}
+All 13 functional query scenarios executed against the running \texttt{ai-service} (\texttt{POST /chat}) passed with 100\% routing accuracy (Table~\ref{tab:routing}). Crucially, asking about an unlisted company (\textit{``SpaceX''}) produced an honest \texttt{no-data} notice rather than hallucinating synthetic rounds, and selecting \textit{``All Companies''} after a clarification prompt correctly synthesized across all recorded companies.
 
 \begin{table}[t]
 \centering
-\caption{Conversational RAG Query-Path Verification (13/13 Passed)}
+\caption{Live Conversational RAG Verification (13/13 Scenarios Passed)}
 \label{tab:routing}
-\begin{tabular}{p{3.0cm} p{2.0cm} p{2.6cm}}
+\begin{tabular}{p{2.9cm} p{2.0cm} p{2.7cm}}
 \toprule
-\textbf{Query Type} & \textbf{Active Handler} & \textbf{Observed Behavior} \\
+\textbf{Test Scenario} & \textbf{Handler} & \textbf{Verified Output} \\
 \midrule
-Greeting (\textit{``hi''}) & \texttt{clarification} & Guided topic/company chips \\
-Company list & \texttt{structured-rag} & Exact counts + reference pills \\
-CTC filter (\textit{$>$ 8 LPA}) & \texttt{structured-rag} & 9 matching roles sorted by LPA \\
+Greeting (\textit{``hi''}) & \texttt{clarification} & 4 guided action chips \\
+Company list & \texttt{structured-rag} & 10 companies + counts + pills \\
+CTC $\geq$ 8 LPA & \texttt{structured-rag} & 9 matching roles sorted DESC \\
 Average CTC & \texttt{structured-rag} & \textrupee 22.1 LPA across 13 logs \\
-Multi-role (\textit{``TCS''}) & \texttt{clarification} & Prompts Digital / Prime / All \\
-Clarified (\textit{``All Companies''}) & \texttt{prep-coach-rag} & Synthesizes original topic \\
-Typo (\textit{``preapre amazon''}) & \texttt{prep-coach-rag} & Fuzzy-matches Amazon guide \\
+Top Coding $\rightarrow$ Clarify & \texttt{clarification} & Prompts company / All Companies \\
+System Design $\rightarrow$ All & \texttt{prep-coach-rag} & All Companies Design guide \\
+Behavioral $\rightarrow$ Cognizant & \texttt{prep-coach-rag} & Cognizant HR/behavioral guide \\
+TCS $\rightarrow$ Clarify $\rightarrow$ All & \texttt{prep-coach-rag} & Digital + Prime combined \\
+Typo (\textit{``preapre amazon''}) & \texttt{prep-coach-rag} & Amazon SDE 1 guide + 6 links \\
 Unseen (\textit{``nvidia''}) & \texttt{prep-coach-rag} & Dynamic CUDA/K8s study links \\
-Unknown (\textit{``SpaceX''}) & \texttt{no-data} & Honest empty-state + chips \\
+Unknown (\textit{``SpaceX''}) & \texttt{no-data} & Honest empty state + chips \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Comparison of Retrieval Approaches}
-Table~\ref{tab:perf} compares lexical keyword matching, pure vector cosine search, and PlacementIQ's hybrid query-aware RAG on our evaluation queries. Combining dense cosine similarity with exact-term boosting and structured CTC/role filtering eliminates false positives on numerical and multi-round queries while keeping local response latency under 150\,ms (or $\approx 1.5$--$2.5$\,s when external LLM synthesis is enabled).
+\subsection{Retrieval Comparison and Proposed Benchmark}
+Table~\ref{tab:perf} compares lexical overlap, pure 384-d cosine retrieval, and PlacementIQ's hybrid query-aware RAG. While the prototype demonstrates deterministic CTC accuracy and sub-150\,ms local latency, a human-annotated relevance benchmark using Precision@$k$, Recall@$k$, MRR, nDCG, and RAGAs faithfulness~\cite{es2024,yu2024} is required for formal quantitative claims and is planned as the next evaluation phase.
 
 \begin{table}[t]
 \centering
@@ -235,14 +298,14 @@ Pure 384-d cosine search & 0.76 & Low & $<80$\,ms \\
 \end{tabular}
 \end{table}
 
-\subsection{Impact for Future Generations and Future Work}
-By turning ephemeral senior interview experiences into a peer-verified, queryable institutional memory, PlacementIQ creates a compounding knowledge asset for future student cohorts. Future work will integrate: (1)~automated **RAGAs** evaluation~\cite{es2024} (faithfulness, context precision, and answer relevance) on a human-labeled campus benchmark; (2)~**duplicate question detection**~\cite{faseeh2024,moeini2026} at submission time to merge recurring questions while tracking company-wise frequency; (3)~**vote-calibrated trust scoring**~\cite{chen2012,dong2022} and per-user vote uniqueness; and (4)~mock interview voice/code evaluation.
+\subsection{Security, Privacy, and Limitations}
+Before public institutional deployment, four engineering gaps must be addressed: (1)~\textbf{Per-user vote enforcement:} community votes should be persisted per authenticated user in PostgreSQL to prevent repeat voting and enable vote calibration~\cite{chen2012}; (2)~\textbf{PII sanitization & RBAC:} submissions should strip personal phone numbers or interviewer names, and Spring Security should enforce JWT validation on mutating endpoints and restrict CORS origins; (3)~\textbf{Duplicate consolidation:} integrating CNN-LSTM or semantic-statistical duplicate detection~\cite{faseeh2024,moeini2026} at submission time will merge identical questions while preserving recurrence counts; and (4)~\textbf{Neural embeddings in production:} configuring \texttt{GEMINI\_API\_KEY} or \texttt{OPENAI\_API\_KEY} replaces the local hash fallback with full semantic paraphrase understanding.
 
 \section{Conclusion}
-This paper presented \textbf{PlacementIQ}, a crowdsourced, verification-gated RAG platform for campus placement intelligence. By integrating Spring Boot peer verification ($+5$ upvote threshold), Google OAuth~2.0, PostgreSQL/\texttt{pgvector} hybrid search, and a query-aware AI Prep Hub with multi-turn clarification and dynamic study resource curation, PlacementIQ transforms fragmented student interview logs into an actionable, trustworthy preparation ecosystem for current and future generations of campus candidates.
+This paper presented \textbf{PlacementIQ}, a crowdsourced, verification-gated RAG platform built to preserve campus interview intelligence across graduating batches. By uniting React~19, Spring Boot~3.2, PostgreSQL/\texttt{pgvector}, Google OAuth~2.0, $+5$ peer verification, and a query-aware AI Prep Hub with multi-turn clarification and dynamic unseen-topic study curation, PlacementIQ turns scattered student interview experiences into a structured, explainable, and compounding knowledge base for future generations.
 
 \section*{Acknowledgment}
-The authors thank the Department of Computer Science and Engineering, CVR College of Engineering, Mangalpalli, Hyderabad, for their support and guidance throughout the development of PlacementIQ.
+The authors thank the Department of Computer Science and Engineering, CVR College of Engineering, Mangalpalli, Hyderabad, for their guidance and support throughout the development of PlacementIQ.
 
 \begin{thebibliography}{00}
 \bibitem{shah2010} C. Shah and J. Pomerantz, ``Evaluating and predicting answer quality in community QA,'' in \textit{Proc. ACM SIGIR}, 2010, pp. 411--418.
