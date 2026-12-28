@@ -2,11 +2,13 @@ package com.placementiq.controller;
 
 import com.placementiq.model.User;
 import com.placementiq.repository.UserRepository;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 
@@ -20,42 +22,78 @@ public class AuthController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     @Value("${google.client.id:}")
     private String googleClientId;
+
+    @Value("${placementiq.admin.email:admin@placementiq.com}")
+    private String adminEmail;
+
+    @Value("${placementiq.admin.password:admin123}")
+    private String adminPassword;
 
     private final RestClient googleRestClient = RestClient.create();
 
     // Temporary storage for OTP simulation
     private final Map<String, String> otpStore = new HashMap<>();
 
+    @PostConstruct
+    public void ensureDefaultAdmin() {
+        if (userRepository.findByRoleOrderByCreatedAtDesc("SUPER_ADMIN").isEmpty()) {
+            User admin = new User();
+            admin.setName("PlacementIQ Platform Admin");
+            admin.setEmail(adminEmail);
+            admin.setPassword(passwordEncoder.encode(adminPassword));
+            admin.setRole("SUPER_ADMIN");
+            admin.setApprovalStatus("ACTIVE");
+            admin.setCollege("PlacementIQ Central Administration");
+            admin.setBranch("Institutional Network Ops");
+            admin.setTargetRole("Master Platform Administrator");
+            admin.setBadge("Platform Super Admin");
+            admin.setProvider("local");
+            admin.setAvatar("https://api.dicebear.com/7.x/shapes/svg?seed=" + adminEmail);
+            userRepository.save(admin);
+        }
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> credentials) {
         String email = credentials.get("email");
         String password = credentials.get("password");
 
-        if (email == null || email.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Email is required"));
+        if (email == null || email.isBlank() || password == null || password.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Email and password are required"));
         }
 
-        Optional<User> optionalUser = userRepository.findByEmailIgnoreCase(email);
-        User user;
-        if (optionalUser.isPresent()) {
-            user = optionalUser.get();
-        } else {
-            // Seed a new student user
-            user = new User();
-            user.setName(email.split("@")[0]);
-            user.setEmail(email);
-            user.setPassword(password != null ? password : "password123");
-            user.setCollege("CVR College of Engineering");
-            user.setBranch("Computer Science & Engineering");
-            user.setGraduationYear(2026);
-            user.setTargetRole("SDE 1");
-            user.setAvatar("https://api.dicebear.com/7.x/bottts/svg?seed=" + email);
-            user.setPointsForCommunityVerification(150);
-            user.setExperiencesPostedCount(1);
-            user.setCorrectExperiencesPercentage(92.0);
-            user = userRepository.save(user);
+        Optional<User> optionalUser = userRepository.findByEmailIgnoreCase(email.trim());
+        if (optionalUser.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "No account found with that email. Please sign up first."));
+        }
+
+        User user = optionalUser.get();
+        boolean passwordMatches = user.getPassword() != null && (
+                passwordEncoder.matches(password, user.getPassword())
+                        || password.equals(user.getPassword())
+        );
+        if (!passwordMatches) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Invalid email or password."));
+        }
+
+        if ("COLLEGE_TPO".equalsIgnoreCase(user.getRole()) && !"ACTIVE".equalsIgnoreCase(user.getApprovalStatus())) {
+            String status = user.getApprovalStatus() != null ? user.getApprovalStatus() : "PENDING_APPROVAL";
+            String msg = "PENDING_APPROVAL".equalsIgnoreCase(status)
+                    ? "Your college TPO account is awaiting Super Admin verification."
+                    : "Your college TPO account is currently " + status.toLowerCase().replace('_', ' ') + ". Contact the platform admin.";
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", msg, "approvalStatus", status));
+        }
+
+        if ("SUSPENDED".equalsIgnoreCase(user.getApprovalStatus()) || "REJECTED".equalsIgnoreCase(user.getApprovalStatus())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Account access is " + user.getApprovalStatus().toLowerCase() + "."));
         }
 
         String token = "piq_jwt_" + Base64.getEncoder().encodeToString((user.getId() + ":" + System.currentTimeMillis()).getBytes());
@@ -188,10 +226,30 @@ public class AuthController {
         if (userData.getAvatar() == null || userData.getAvatar().isBlank()) {
             userData.setAvatar("https://api.dicebear.com/7.x/bottts/svg?seed=" + userData.getEmail());
         }
+        if (userData.getPassword() != null && !userData.getPassword().isBlank()) {
+            userData.setPassword(passwordEncoder.encode(userData.getPassword()));
+        }
+        if (userData.getRole() == null || userData.getRole().isBlank() || "SUPER_ADMIN".equalsIgnoreCase(userData.getRole())) {
+            userData.setRole("STUDENT");
+        }
+        if ("COLLEGE_TPO".equalsIgnoreCase(userData.getRole())) {
+            userData.setApprovalStatus("PENDING_APPROVAL");
+            userData.setBadge("Campus TPO (Pending Verification)");
+        } else {
+            userData.setApprovalStatus("ACTIVE");
+        }
         userData.setProvider("local");
         userData.setCorrectExperiencesPercentage(100.0);
 
         User saved = userRepository.save(userData);
+        if ("PENDING_APPROVAL".equalsIgnoreCase(saved.getApprovalStatus())) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+                    "user", saved,
+                    "pendingApproval", true,
+                    "message", "College TPO registration submitted. Awaiting Super Admin verification."
+            ));
+        }
+
         String token = "piq_jwt_" + Base64.getEncoder().encodeToString((saved.getId() + ":" + System.currentTimeMillis()).getBytes());
 
         Map<String, Object> response = new HashMap<>();
@@ -199,6 +257,46 @@ public class AuthController {
         response.put("user", saved);
         response.put("message", "Registration successful");
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/college-request")
+    public ResponseEntity<?> requestCollegeTpo(@RequestBody Map<String, Object> body) {
+        String email = body.get("email") instanceof String s ? s.trim() : null;
+        String college = body.get("college") instanceof String s ? s.trim() : null;
+        String coordinatorName = body.get("coordinatorName") instanceof String s ? s.trim() : null;
+        String campusCode = body.get("campusCode") instanceof String s ? s.trim() : null;
+        String password = body.get("password") instanceof String s ? s : "password123";
+        Integer studentCount = body.get("studentCount") instanceof Number n ? n.intValue() : 1200;
+
+        if (email == null || email.isBlank() || college == null || college.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "College name and official email are required"));
+        }
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "An account with this official email already exists"));
+        }
+
+        User tpo = new User();
+        tpo.setName(coordinatorName != null && !coordinatorName.isBlank() ? coordinatorName : college + " Placement Cell");
+        tpo.setEmail(email);
+        tpo.setPassword(passwordEncoder.encode(password));
+        tpo.setRole("COLLEGE_TPO");
+        tpo.setApprovalStatus("PENDING_APPROVAL");
+        tpo.setCollege(college);
+        tpo.setCampusCode(campusCode != null && !campusCode.isBlank()
+                ? campusCode
+                : college.substring(0, Math.min(4, college.length())).toUpperCase() + "-TPO");
+        tpo.setBranch("Training & Placement Office");
+        tpo.setTargetRole("Campus Placement Coordinator");
+        tpo.setStudentCount(studentCount);
+        tpo.setBadge("Campus TPO (Pending Verification)");
+        tpo.setProvider("local");
+        tpo.setAvatar("https://api.dicebear.com/7.x/identicon/svg?seed=" + email);
+
+        User saved = userRepository.save(tpo);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+                "tpo", saved,
+                "message", "College verification request submitted for Super Admin review"
+        ));
     }
 
     @PostMapping("/send-signup-otp")

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { SEED_USERS } from '../services/api';
+import { fetchLeaderboardUsers } from '../services/apiService';
 import {
   Trophy, Award, Crown, Flame, ShieldCheck, ArrowRight,
   TrendingUp, Sparkles, Filter, School, CheckCircle2, FileText,
@@ -16,15 +16,21 @@ const Leaderboard = () => {
 
   const [selectedCollege, setSelectedCollege] = useState('ALL');
   const [sortKey, setSortKey] = useState('points'); // 'points' | 'experiences' | 'accuracy'
+  const [dbUsers, setDbUsers] = useState([]);
 
-  // Merge SEED_USERS with current authenticated user if not already in list
-  let allUsers = [...SEED_USERS];
-  if (user && !allUsers.some(u => u.email === user.email)) {
+  useEffect(() => {
+    fetchLeaderboardUsers().then((list) => {
+      if (Array.isArray(list)) setDbUsers(list);
+    });
+  }, []);
+
+  let allUsers = [...dbUsers];
+  if (user && !allUsers.some(u => u.email?.toLowerCase() === user.email?.toLowerCase())) {
     allUsers.push({
       ...user,
-      pointsForCommunityVerification: user.pointsForCommunityVerification || 285,
-      experiencesPostedCount: user.experiencesPostedCount || 3,
-      correctExperiencesPercentage: user.correctExperiencesPercentage || 94.5,
+      pointsForCommunityVerification: user.pointsForCommunityVerification || 0,
+      experiencesPostedCount: user.experiencesPostedCount || 0,
+      correctExperiencesPercentage: user.correctExperiencesPercentage || 100,
     });
   }
 

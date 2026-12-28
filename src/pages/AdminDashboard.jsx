@@ -25,7 +25,7 @@ const AdminDashboard = () => {
     campusCode: '',
     coordinatorName: '',
     email: '',
-    password: 'password123',
+    password: '',
     studentCount: 1200,
   });
 
@@ -35,9 +35,15 @@ const AdminDashboard = () => {
   };
 
   const loadData = async () => {
-    setLoading(false);
-    const data = await fetchCollegeTpos();
-    setTpos(data);
+    setLoading(true);
+    try {
+      const data = await fetchCollegeTpos();
+      setTpos(data);
+    } catch (err) {
+      showToast(err?.message || 'Failed to load colleges');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

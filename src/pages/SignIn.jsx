@@ -44,7 +44,7 @@ const SignIn = () => {
     campusCode: '',
     coordinatorName: '',
     email: '',
-    password: 'password123',
+    password: '',
     phone: '',
     studentCount: 1200,
   });
@@ -82,26 +82,6 @@ const SignIn = () => {
   const handleSelectLoginType = (type) => {
     setLoginType(type);
     setError('');
-    if (type === 'STUDENT') {
-      setEmail('rithwik@cvr.ac.in');
-      setPassword('password123');
-      triggerFillFeedback('Student credentials loaded');
-    } else if (type === 'COLLEGE_TPO') {
-      setEmail('cvr.placement@cvr.ac.in');
-      setPassword('cvr123');
-      triggerFillFeedback('CVR TPO credentials loaded');
-    } else if (type === 'ADMIN') {
-      setEmail('admin@placementiq.com');
-      setPassword('admin123');
-      triggerFillFeedback('Super Admin credentials loaded');
-    }
-  };
-
-  const handleTpoDemoSelect = (selectedEmail, selectedPassword, label) => {
-    setEmail(selectedEmail);
-    setPassword(selectedPassword);
-    setError('');
-    triggerFillFeedback(`${label} loaded`);
   };
 
   const handleRequestTpoSubmit = async (e) => {
@@ -110,8 +90,12 @@ const SignIn = () => {
       alert('Please fill out all required fields.');
       return;
     }
-    await requestCollegeTpoAccount(requestForm);
-    setRequestSubmitted(true);
+    try {
+      await requestCollegeTpoAccount(requestForm);
+      setRequestSubmitted(true);
+    } catch (err) {
+      alert(err?.message || 'Failed to submit college verification request.');
+    }
   };
 
   return (
@@ -517,46 +501,6 @@ const SignIn = () => {
                 </div>
               </div>
 
-              {/* 1-Click Fast Switchers for TPO & Student Testing */}
-              {loginType === 'COLLEGE_TPO' && (
-                <div className="pt-1">
-                  <p className="text-[10px] font-heading font-semibold text-base-content/50 uppercase tracking-wider mb-1.5">
-                    Fast Demo TPO Accounts:
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleTpoDemoSelect('cvr.placement@cvr.ac.in', 'cvr123', 'CVR TPO')}
-                      className="btn btn-xs rounded-lg font-heading text-[10px] btn-outline btn-secondary"
-                    >
-                      CVR College (Active)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTpoDemoSelect('iith.placement@iith.ac.in', 'iith123', 'IIT-H TPO')}
-                      className="btn btn-xs rounded-lg font-heading text-[10px] btn-outline"
-                    >
-                      IIT Hyderabad (Active)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTpoDemoSelect('bits.placement@pilani.bits-pilani.ac.in', 'bits123', 'BITS TPO')}
-                      className="btn btn-xs rounded-lg font-heading text-[10px] btn-outline"
-                    >
-                      BITS Pilani (Active)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTpoDemoSelect('tpo@cbit.ac.in', 'password123', 'CBIT TPO (Pending)')}
-                      className="btn btn-xs rounded-lg font-heading text-[10px] btn-warning btn-outline"
-                      title="Demonstrates Super Admin approval gate"
-                    >
-                      CBIT (Pending Admin Review)
-                    </button>
-                  </div>
-                </div>
-              )}
-
               <div className="flex items-center justify-between pt-1">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -568,24 +512,9 @@ const SignIn = () => {
                   <span className="text-xs font-body text-base-content/70">Remember session</span>
                 </label>
 
-                {loginType === 'STUDENT' && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectLoginType('STUDENT')}
-                    className="text-xs font-mono-piq text-primary hover:underline cursor-pointer"
-                  >
-                    Fill student demo
-                  </button>
-                )}
-                {loginType === 'ADMIN' && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectLoginType('ADMIN')}
-                    className="text-xs font-mono-piq text-error hover:underline cursor-pointer"
-                  >
-                    Fill admin demo
-                  </button>
-                )}
+                <Link to="/forgot-password" className="text-xs font-heading text-primary hover:underline">
+                  Forgot password?
+                </Link>
               </div>
 
               {/* Submit Button */}

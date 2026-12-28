@@ -362,177 +362,73 @@ const INITIAL_TPOS = [
 ];
 
 export const fetchCollegeTpos = async () => {
-  const stored = localStorage.getItem('placementiq_college_tpos');
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch {
-      // ignore
-    }
-  }
-  localStorage.setItem('placementiq_college_tpos', JSON.stringify(INITIAL_TPOS));
-  return INITIAL_TPOS;
+  const res = await fetch(`${CORE_API_URL}/admin/colleges`, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error('Failed to load college TPO accounts');
+  return await res.json();
 };
 
 export const addCollegeTpo = async (tpoData) => {
-  const current = await fetchCollegeTpos();
-  const newTpo = {
-    ...tpoData,
-    id: 'tpo_' + Date.now(),
-    status: 'ACTIVE',
-    onCampusDrives: 0,
-    verifiedOffers: 0,
-    onboardedDate: new Date().toISOString().split('T')[0],
-    lastActive: 'Just now',
-  };
-  const updated = [newTpo, ...current];
-  localStorage.setItem('placementiq_college_tpos', JSON.stringify(updated));
-
-  // Also register into users store so the new TPO can immediately log in!
-  const usersData = localStorage.getItem('placementiq_users');
-  let users = usersData ? JSON.parse(usersData) : [];
-  users.push({
-    id: newTpo.id,
-    name: `${tpoData.college} Placement Cell`,
-    email: tpoData.email,
-    password: tpoData.password || 'tpo123',
-    role: 'COLLEGE_TPO',
-    college: tpoData.college,
-    branch: 'Training & Placement Office',
-    graduationYear: 2026,
-    targetRole: 'Head of Campus Placement Cell',
-    avatar: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?w=150&auto=format&fit=crop&q=80',
-    bio: `Official Training & Placement Cell of ${tpoData.college}.`,
-    pointsForCommunityVerification: 1200,
-    experiencesPostedCount: 0,
-    correctExperiencesPercentage: 100,
-    verifiedReviewsCount: 0,
-    totalUpvotesReceived: 0,
-    provider: 'local',
-    badge: 'Official Campus TPO',
-    joinedDate: 'Oct 2026',
-    targetCompanies: ['Campus Recruiters'],
-    skills: ['Campus Recruitment', 'Offer Verification'],
+  const res = await fetch(`${CORE_API_URL}/admin/colleges`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(tpoData),
+    signal: AbortSignal.timeout(5000),
   });
-  localStorage.setItem('placementiq_users', JSON.stringify(users));
-
-  return newTpo;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to onboard college TPO');
+  return data;
 };
 
 export const requestCollegeTpoAccount = async (tpoData) => {
-  const current = await fetchCollegeTpos();
-  const newTpo = {
-    ...tpoData,
-    id: 'tpo_' + Date.now(),
-    campusCode: tpoData.campusCode || `${tpoData.college.substring(0, 4).toUpperCase()}-TPO`,
-    status: 'PENDING_APPROVAL',
-    onCampusDrives: 0,
-    verifiedOffers: 0,
-    onboardedDate: new Date().toISOString().split('T')[0],
-    lastActive: 'Awaiting Admin Verification',
-  };
-  const updated = [newTpo, ...current];
-  localStorage.setItem('placementiq_college_tpos', JSON.stringify(updated));
-
-  // Also register into users store in PENDING_APPROVAL status
-  const usersData = localStorage.getItem('placementiq_users');
-  let users = usersData ? JSON.parse(usersData) : [];
-  // remove if duplicate email exists
-  users = users.filter(u => u.email?.toLowerCase() !== tpoData.email?.toLowerCase());
-  users.push({
-    id: newTpo.id,
-    name: `${tpoData.coordinatorName || tpoData.college} (TPO)`,
-    email: tpoData.email,
-    password: tpoData.password || 'password123',
-    role: 'COLLEGE_TPO',
-    status: 'PENDING_APPROVAL',
-    college: tpoData.college,
-    branch: 'Training & Placement Office',
-    graduationYear: 2026,
-    targetRole: 'Head of Campus Placement Cell',
-    avatar: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?w=150&auto=format&fit=crop&q=80',
-    bio: `Official Training & Placement Cell of ${tpoData.college}. Pending Super Admin authorization.`,
-    pointsForCommunityVerification: 100,
-    experiencesPostedCount: 0,
-    correctExperiencesPercentage: 100,
-    provider: 'local',
-    badge: 'Campus TPO (Applicant)',
-    joinedDate: 'Oct 2026',
-    targetCompanies: ['Campus Recruiters'],
-    skills: ['Campus Recruitment', 'Offer Verification'],
+  const res = await fetch(`${CORE_API_URL}/auth/college-request`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(tpoData),
+    signal: AbortSignal.timeout(5000),
   });
-  localStorage.setItem('placementiq_users', JSON.stringify(users));
-
-  return newTpo;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to submit college verification request');
+  return data;
 };
 
 export const updateCollegeTpoStatus = async (tpoId, newStatus) => {
-  const current = await fetchCollegeTpos();
-  const targetTpo = current.find(item => item.id === tpoId);
-  const updated = current.map(item => item.id === tpoId ? { ...item, status: newStatus } : item);
-  localStorage.setItem('placementiq_college_tpos', JSON.stringify(updated));
-
-  // Sync user status in placementiq_users
-  if (targetTpo) {
-    const usersData = localStorage.getItem('placementiq_users');
-    let users = usersData ? JSON.parse(usersData) : [];
-    let userFound = false;
-    users = users.map(u => {
-      if (u.email?.toLowerCase() === targetTpo.email?.toLowerCase() || u.id === targetTpo.id) {
-        userFound = true;
-        return {
-          ...u,
-          status: newStatus,
-          badge: newStatus === 'ACTIVE' ? 'Official Campus TPO' : u.badge,
-        };
-      }
-      return u;
-    });
-
-    if (!userFound && newStatus === 'ACTIVE') {
-      users.push({
-        id: targetTpo.id,
-        name: `${targetTpo.coordinatorName || targetTpo.college} (TPO)`,
-        email: targetTpo.email,
-        password: targetTpo.password || 'password123',
-        role: 'COLLEGE_TPO',
-        status: 'ACTIVE',
-        college: targetTpo.college,
-        branch: 'Training & Placement Office',
-        graduationYear: 2026,
-        targetRole: 'Head of Campus Placement Cell',
-        avatar: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?w=150&auto=format&fit=crop&q=80',
-        bio: `Official Training & Placement Cell of ${targetTpo.college}. Authorized by Super Admin.`,
-        pointsForCommunityVerification: 1200,
-        experiencesPostedCount: targetTpo.onCampusDrives || 0,
-        correctExperiencesPercentage: 100,
-        provider: 'local',
-        badge: 'Official Campus TPO',
-        joinedDate: 'Oct 2026',
-        targetCompanies: ['Campus Recruiters'],
-        skills: ['Campus Recruitment', 'Offer Verification'],
-      });
-    }
-    localStorage.setItem('placementiq_users', JSON.stringify(users));
-  }
-
-  return updated.find(item => item.id === tpoId);
+  const res = await fetch(`${CORE_API_URL}/admin/colleges/${tpoId}/status`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: newStatus }),
+    signal: AbortSignal.timeout(5000),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Failed to update college status');
+  return data;
 };
 
 export const deleteCollegeTpo = async (tpoId) => {
-  const current = await fetchCollegeTpos();
-  const target = current.find(item => item.id === tpoId);
-  const updated = current.filter(item => item.id !== tpoId);
-  localStorage.setItem('placementiq_college_tpos', JSON.stringify(updated));
-
-  if (target) {
-    const usersData = localStorage.getItem('placementiq_users');
-    if (usersData) {
-      let users = JSON.parse(usersData);
-      users = users.filter(u => u.email?.toLowerCase() !== target.email?.toLowerCase() && u.id !== target.id);
-      localStorage.setItem('placementiq_users', JSON.stringify(users));
-    }
-  }
+  const res = await fetch(`${CORE_API_URL}/admin/colleges/${tpoId}`, {
+    method: 'DELETE',
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error('Failed to delete college TPO');
   return true;
+};
+
+export const fetchVerifiedColleges = async () => {
+  try {
+    const res = await fetch(`${CORE_API_URL}/colleges`, { signal: AbortSignal.timeout(5000) });
+    if (res.ok) return await res.json();
+  } catch (err) {
+    console.warn('Failed to fetch verified colleges:', err);
+  }
+  return [];
+};
+
+export const fetchLeaderboardUsers = async () => {
+  try {
+    const res = await fetch(`${CORE_API_URL}/users/leaderboard`, { signal: AbortSignal.timeout(5000) });
+    if (res.ok) return await res.json();
+  } catch (err) {
+    console.warn('Failed to fetch leaderboard users:', err);
+  }
+  return [];
 };
 

@@ -5,15 +5,15 @@ import {
   X, School, Trophy, Sparkles, Building2, BrainCircuit, CheckCircle2,
   Bookmark, ArrowRight, Star
 } from 'lucide-react';
-import { fetchAnalyticsSummary, fetchExperiences } from '../services/apiService';
+import { fetchAnalyticsSummary, fetchExperiences, fetchLeaderboardUsers } from '../services/apiService';
 import { useAuth } from '../context/AuthContext';
-import { SEED_USERS } from '../services/api';
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
   const [experiences, setExperiences] = useState([]);
+  const [leaderboardUsers, setLeaderboardUsers] = useState([]);
   const [expFilter, setExpFilter] = useState('ALL');
   const [topicFilter, setTopicFilter] = useState('ALL');
   const [showAllExps, setShowAllExps] = useState(false);
@@ -24,6 +24,9 @@ const Dashboard = () => {
     fetchAnalyticsSummary().then(setSummary);
     fetchExperiences().then((data) => {
       if (Array.isArray(data)) setExperiences(data);
+    });
+    fetchLeaderboardUsers().then((users) => {
+      if (Array.isArray(users)) setLeaderboardUsers(users);
     });
   }, []);
 
@@ -83,18 +86,17 @@ const Dashboard = () => {
 
   const visibleExperiences = showAllExps ? filteredExperiences : filteredExperiences.slice(0, 4);
 
-  // Build contributor leaderboard ranks from live experiences + SEED_USERS
+  // Build contributor leaderboard ranks from real DB users + live experiences
   const contributorRankMap = (() => {
     const scoreMap = {};
-    SEED_USERS.forEach((u) => {
+    leaderboardUsers.forEach((u) => {
       const key = (u.email || u.name || '').toLowerCase();
       if (key) scoreMap[key] = u.pointsForCommunityVerification || 0;
     });
     experiences.forEach((exp) => {
       const key = (exp.authorEmail || exp.authorName || 'student').toLowerCase();
       const expScore = (exp.upvotes || 0) * 10 + ((exp.verified || exp.status === 'VERIFIED') ? 25 : 10);
-      scoreMap[key] = Math.max(scoreMap[key] || 0, expScore) + (scoreMap[key] ? 0 : 0);
-      if (!SEED_USERS.some((u) => (u.email || '').toLowerCase() === key)) {
+      if (!leaderboardUsers.some((u) => (u.email || '').toLowerCase() === key)) {
         scoreMap[key] = (scoreMap[key] || 0) + expScore;
       }
     });

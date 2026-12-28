@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { fetchExperiences, fetchAnalyticsSummary } from '../services/apiService';
+import { fetchExperiences, fetchAnalyticsSummary, fetchVerifiedColleges } from '../services/apiService';
 import {
   School, Building2, CheckCircle2, Bookmark, BookmarkCheck,
   TrendingUp, Award, ShieldCheck, ChevronRight, Filter,
@@ -9,17 +9,12 @@ import {
   ExternalLink, Plus
 } from 'lucide-react';
 
-const COLLEGES = [
-  'CVR College of Engineering',
-  'IIT Hyderabad',
-  'BITS Pilani'
-];
-
 const CollegePortal = () => {
   const navigate = useNavigate();
   const { user, collegeScope, setCollegeScope, isSaved, toggleBookmark } = useAuth();
 
-  const [activeCollege, setActiveCollege] = useState(user?.college || collegeScope || 'CVR College of Engineering');
+  const [verifiedColleges, setVerifiedColleges] = useState([]);
+  const [activeCollege, setActiveCollege] = useState(user?.college || collegeScope || '');
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'On-Campus' | 'Off-Campus'
   const [experiences, setExperiences] = useState([]);
   const [stats, setStats] = useState(null);
@@ -27,9 +22,19 @@ const CollegePortal = () => {
   const [bookmarkToast, setBookmarkToast] = useState(null);
 
   useEffect(() => {
+    fetchVerifiedColleges().then((list) => {
+      const names = list.map((c) => c.college).filter(Boolean);
+      setVerifiedColleges(names);
+      if (!activeCollege && names.length > 0) {
+        setActiveCollege(names[0]);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
     setLoading(true);
     Promise.all([
-      fetchExperiences({ college: activeCollege }),
+      fetchExperiences(activeCollege ? { college: activeCollege } : {}),
       fetchAnalyticsSummary(activeCollege)
     ]).then(([exps, analytics]) => {
       setExperiences(exps);
@@ -90,7 +95,8 @@ const CollegePortal = () => {
                 onChange={(e) => handleCollegeChange(e.target.value)}
                 className="select select-sm select-bordered rounded-xl text-xs font-heading font-bold bg-base-100 border-base-300 shadow-sm focus:border-primary"
               >
-                {COLLEGES.map(c => (
+                <option value="">All Verified Colleges</option>
+                {verifiedColleges.map(c => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
